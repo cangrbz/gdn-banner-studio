@@ -1,6 +1,6 @@
 /** Görsel yüklenmemiş ürünler için basit yer tutucu oyun laptopu çizimi (SVG). */
 export function placeholderLaptopSvg(hue: number): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 280">
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260">
 <defs>
 <linearGradient id="s" x1="0" y1="0" x2="1" y2="1">
 <stop offset="0" stop-color="#f4f6f8"/><stop offset="1" stop-color="#cfd5dc"/>

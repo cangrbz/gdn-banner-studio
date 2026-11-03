@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { BannerSize, SizeSettings } from '../types'
 import type { SizeResult } from '../export/buildZip'
 import { GDN_LIMITS, kb } from '../export/buildZip'
@@ -7,6 +7,8 @@ interface Props {
   size: BannerSize
   html: string
   replayKey: number
+  /** false → içerik değişince animasyon oynamaz, son kare yerinde güncellenir */
+  animate: boolean
   result?: SizeResult
   onDownload: () => void
   busy: boolean
@@ -19,6 +21,23 @@ const MAX_W = 470
 const MAX_H = 600
 const STEP = 2
 
+/**
+ * Önizleme belgesine eklenen dinleyici: üst sayfadan gelen yeni banner HTML'ini
+ * sayfayı yeniden yüklemeden (font ve görseller yüklü kalarak) yerine koyar.
+ * Sadece önizlemede kullanılır; export edilen banner'a girmez.
+ */
+const LISTENER = `<script>addEventListener('message',function(e){
+if(e.source!==parent||!e.data||e.data.type!=='gdn-update')return;
+var d=new DOMParser().parseFromString(e.data.html,'text/html');
+document.querySelectorAll('head style').forEach(function(s){s.remove()});
+d.querySelectorAll('head style').forEach(function(s){document.head.appendChild(s)});
+document.body.innerHTML=d.body.innerHTML;});</script>`
+/** Animasyonları kapatır: öğeler doğrudan son karedeki hâlinde görünür */
+const STILL = '<style>*,*:before,*:after{animation:none!important}</style>'
+
+const withListener = (html: string) => html.replace('</head>', `${LISTENER}</head>`)
+const stillFrame = (html: string) => html.replace('</head>', `${STILL}</head>`)
+
 function Stepper({ label, value, onChange, hint }: { label: string; value: number; onChange: (v: number) => void; hint: string }) {
   return (
     <div className="stepper" title={hint}>
@@ -30,7 +49,42 @@ function Stepper({ label, value, onChange, hint }: { label: string; value: numbe
   )
 }
 
-export function PreviewCard({ size, html, replayKey, result, onDownload, busy, settings, onSettings, onResetSettings }: Props) {
+export function PreviewCard({ size, html, replayKey, animate, result, onDownload, busy, settings, onSettings, onResetSettings }: Props) {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const latest = useRef(html)
+  /** iframe'e yüklenen belge; sadece animasyon oynatılacağı zaman değişir */
+  const [doc, setDoc] = useState(html)
+  const [playKey, setPlayKey] = useState(0)
+  const [seen, setSeen] = useState({ html, replayKey })
+  if (seen.html !== html || seen.replayKey !== replayKey) {
+    setSeen({ html, replayKey })
+    if (animate || seen.replayKey !== replayKey) setDoc(html)
+  }
+
+  /** iframe'de şu an görünen içerik */
+  const shown = useRef(doc)
+
+  // Düzenleme sırasında yeni içerik, yüklü belgeye mesajla gönderilir
+  const push = () => {
+    if (latest.current === shown.current) return
+    shown.current = latest.current
+    frame.current?.contentWindow?.postMessage({ type: 'gdn-update', html: stillFrame(latest.current) }, '*')
+  }
+  useEffect(() => {
+    latest.current = html
+    push()
+  }, [html])
+  // Yeni belge yüklenince (mesaj yüklenmeden önce gittiyse) son içerik tekrar gönderilir
+  const onLoad = () => {
+    shown.current = doc
+    push()
+  }
+
+  const play = () => {
+    setDoc(html)
+    setPlayKey((k) => k + 1)
+  }
+
   const scale = Math.min(1, MAX_W / size.width, MAX_H / size.height)
   const w = Math.round(size.width * scale)
   const h = Math.round(size.height * scale)
@@ -59,7 +113,17 @@ export function PreviewCard({ size, html, replayKey, result, onDownload, busy, s
         className="preview-frame"
         style={{ '--fw': `${w}px`, '--fh': `${h}px`, '--bw': `${size.width}px`, '--bh': `${size.height}px`, '--s': scale } as CSSProperties}
       >
-        <iframe key={replayKey} title="Banner önizleme" srcDoc={html} sandbox="allow-scripts" />
+        <iframe
+          ref={frame}
+          key={`${replayKey}-${playKey}`}
+          title="Banner önizleme"
+          srcDoc={withListener(doc)}
+          sandbox="allow-scripts"
+          onLoad={onLoad}
+        />
+        <button type="button" className="preview-play" onClick={play} aria-label="Bu boyutun animasyonunu oynat" title="Animasyonu oynat">
+          ▶
+        </button>
       </div>
 
       <div className="preview-settings">
@@ -67,7 +131,7 @@ export function PreviewCard({ size, html, replayKey, result, onDownload, busy, s
           label="Aralık"
           value={settings.gap}
           onChange={(v) => onSettings({ gap: v })}
-          hint="Laptoplar arasındaki boşluk (px). Eksi değer laptopları üst üste bindirir."
+          hint="Laptoplar arasındaki boşluk (px). Eksi değer laptopları üst üste bindirir; yan yana dizilimde açılan yer kadar ortadaki laptop büyür."
         />
         <Stepper
           label="Etiket"

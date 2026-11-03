@@ -43,8 +43,10 @@ src/
 Referans: elle yapılmış Tulpar GDN seti. Logo → başlık (büyük harf, kutuya sığacak
 şekilde küçülür) → alt metin → laptoplar → çerçeveli buton.
 - **row** dizilim (kare ve yatay boyutlar): laptoplar yan yana, ortadaki önde ve büyük,
-  yanlar arkada ve üst üste biner. Fiyat etiketi laptopun üstünde ortalı.
-- **col** dizilim (160×600, 300×1050): laptoplar alt alta, etiket sol üst köşeye biner.
+  yanlar arkada ve üst üste biner. Kullanıcı aralığı eksiye çektikçe açılan genişlik
+  ortadaki laptopa eklenir (yükseklikle sınırlı).
+- **col** dizilim (kule: 160×600, 300×1050): laptoplar alt alta ve yatayda ortalı.
+- Her iki dizilimde fiyat etiketi laptopun üstünde ortalı, `tagDrop` kadar laptopa biner.
 - Fiyat etiketi = mor rozet (model adı) + yeşil fiyat kutusu; renkler editörden.
 - Boyut başına ayarlar (`SizeSettings`, önizleme kartından): laptop aralığı ±,
   etiket dikey konumu ±, fiyat etiketi ve özellikler aç/kapa. Varsayılanlar `sizes.ts`'te `defaults`.

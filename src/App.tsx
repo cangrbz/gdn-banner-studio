@@ -23,8 +23,19 @@ function useDebounced<T>(value: T, ms: number): T {
 }
 
 export default function App() {
-  const [c, setC] = useState<Campaign>(() => loadCampaign() ?? exampleCampaign())
+  const [c, setCampaign] = useState<Campaign>(() => loadCampaign() ?? exampleCampaign())
   const [replay, setReplay] = useState(0)
+  // Düzenleme başlayınca önizlemeler animasyonu yeniden oynatmadan son kareyi
+  // gösterir; "Animasyonu tekrar oynat" ile animasyon yeniden açılır.
+  const [animate, setAnimate] = useState(true)
+  const setC: typeof setCampaign = (v) => {
+    setAnimate(false)
+    setCampaign(v)
+  }
+  const replayAll = () => {
+    setAnimate(true)
+    setReplay((r) => r + 1)
+  }
   const [results, setResults] = useState<Record<string, SizeResult>>({})
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<string>('')
@@ -130,7 +141,7 @@ export default function App() {
         </div>
         <div className="topbar-actions">
           {status && <span className="status" role="status">{status}</span>}
-          <button type="button" className="btn-ghost" onClick={() => setReplay((r) => r + 1)}>Animasyonu tekrar oynat</button>
+          <button type="button" className="btn-ghost" onClick={replayAll}>Animasyonu tekrar oynat</button>
           <button type="button" className="btn-ghost" onClick={measure} disabled={busy}>Boyutları ölç</button>
           <button type="button" className="btn-primary" onClick={exportAll} disabled={busy}>
             {busy ? 'Çalışıyor…' : 'Tüm seti indir (.zip)'}
@@ -281,6 +292,7 @@ export default function App() {
                 size={s}
                 html={htmls[s.id]}
                 replayKey={replay}
+                animate={animate}
                 result={results[s.id]}
                 busy={busy}
                 onDownload={() => exportOne(s.id)}

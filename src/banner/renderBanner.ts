@@ -97,10 +97,9 @@ export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve): s
     const p = products[sl.index]
     if (!sl.tag || !p || (!p.name && !p.price)) return
     const t = sl.tag
-    const anchor = t.anchor === 'bottom-center' ? 'transform:translate(-50%,-100%);' : ''
     body.push(
-      `<div class="el tagpos" style="left:${r(t.x)}px;top:${r(t.y)}px;${anchor}z-index:${30 + sl.z}">` +
-        `<div class="tag" style="font-size:${P.fonts.price}px;transform-origin:${t.anchor === 'bottom-center' ? '50% 100%' : '0 0'};${enter('pop', TIMING.tag + k * TIMING.tagStep)}">` +
+      `<div class="el tagpos" style="left:${r(t.x)}px;top:${r(t.y)}px;transform:translate(-50%,-100%);z-index:${30 + sl.z}">` +
+        `<div class="tag" style="font-size:${P.fonts.price}px;transform-origin:50% 100%;${enter('pop', TIMING.tag + k * TIMING.tagStep)}">` +
         (p.name ? `<span class="badge" style="font-size:${P.fonts.badge}px">${esc(p.name.toUpperCase())}</span>` : '') +
         (p.price ? `<span class="price">${esc(p.price)}</span>` : '') +
         `</div></div>`,

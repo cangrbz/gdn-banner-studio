@@ -84,11 +84,7 @@ export interface ProductsLayout {
   sideScale: number
   /** varsayılan boşluk; negatif → üst üste biner */
   gap: number
-  /** col: laptopun alan ortasından yatay kayması */
-  shiftX: number
-  /** col: etiketin laptop sol kenarına göre yatay konumu (negatif → dışarı taşar) */
-  tagX: number
-  /** row: etiketin laptop üst kenarından ne kadar aşağı ineceği */
+  /** etiketin laptop üst kenarından ne kadar aşağı (laptopun üzerine) ineceği */
   tagDrop: number
   fonts: { badge: number; price: number; feature: number }
 }
