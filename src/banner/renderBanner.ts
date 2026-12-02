@@ -1,7 +1,11 @@
 import type { BannerSize, Campaign, Rect } from '../types'
-import { layoutProducts, settingsFor } from './layout'
+import { DISCOUNT_PCT_SCALE, MODEL_SCALE, OLD_PRICE_SCALE, backgroundRect, layoutProducts, settingsFor, stackPlan } from './layout'
+import { discountPercent } from './pricing'
 import { getLogo, svgAspect } from './logos'
 import { KEYFRAMES, TIMING, enter } from './timeline'
+import { BANNER_FONT, HEAD_LH, SUB_LH, fitFont, layoutText, upper } from './text'
+
+export { BANNER_FONT, bannerFontLoaded } from './text'
 
 /**
  * Bir boyut için bağımsız (self-contained) GDN HTML5 banner üretir.
@@ -10,22 +14,22 @@ import { KEYFRAMES, TIMING, enter } from './timeline'
  *  - önizlemede data URL,
  *  - export'ta ZIP içindeki dosya adı ("p0.png" gibi).
  */
-export type AssetKey = 'bg' | LogoPart | `p${number}`
+export type AssetKey = 'bg' | 'promo' | LogoPart | `p${number}`
 export type LogoPart = 'logo' | 'logoIcon' | 'logoWord'
 
-/**
- * Banner fontu. GDN, ZIP içinde font dosyasına izin vermez; tek izinli dış
- * kaynak Google Fonts olduğu için font oradan bağlanır.
- */
-export const BANNER_FONT = {
-  family: 'Saira Semi Condensed',
-  weight: 700,
-  css: 'https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@700&display=swap',
-}
 const FONT_STACK = `'${BANNER_FONT.family}','Arial Narrow',Arial,sans-serif`
 export type Resolve = (key: AssetKey) => string | null
 
-export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve): string {
+export interface RenderOptions {
+  /**
+   * true → `bg` görseli ayarlanmış konumuyla banner boyutunda hazırlanmıştır
+   * (export); banner'ı olduğu gibi kaplar. false → önizlemede görsel
+   * bgScale/bgX/bgY ayarlarına göre konumlandırılır.
+   */
+  bakedBackground?: boolean
+}
+
+export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve, opts: RenderOptions = {}): string {
   const s = settingsFor(c, size)
   const products = c.products.slice(0, 3)
   const slots = layoutProducts(size, c, s)
@@ -35,13 +39,23 @@ export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve): s
   const H = size.height
   const body: string[] = []
 
-  // Arka plan: görsel ya da ürünlerin arkasında parlayan degrade
+  // Arka plan: görsel ya da ürünlerin arkasında parlayan degrade. Görsel varken
+  // degrade kapanır, görselin açıkta bıraktığı yerlerde zemin rengi görünür.
   const bg = resolve('bg')
-  body.push(`<div class="bg"${bg ? ` style="background-image:url('${bg}')"` : ''}></div>`)
+  if (!bg) {
+    body.push(`<div class="bg"></div>`)
+  } else if (opts.bakedBackground || !c.backgroundAspect) {
+    body.push(`<div class="bg" style="background-image:url('${bg}')"></div>`)
+  } else {
+    body.push(`<div class="bg" style="background-image:none"></div>`)
+    body.push(`<img class="el bgimg" src="${bg}" alt="" style="${box(backgroundRect(size, s, c.backgroundAspect))}">`)
+  }
 
   // Logo
   const pos = size.headline.align === 'left' ? 'left center' : 'center'
-  for (const part of logoParts(c, size)) {
+  // dikeyde yayılan banner'larda (tek ürünlü kule, SM/PMAX dikey) logo, metin ve buton yeniden dağıtılır
+  const plan = stackPlan(c, size, s)
+  for (const part of logoParts(c, size, plan && size.logo ? plan.logoY - size.logo.y : 0)) {
     const src = resolve(part.key)
     if (!src) continue
     body.push(
@@ -49,24 +63,20 @@ export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve): s
     )
   }
 
-  // Başlık
-  const hb = size.headline
-  const headLines = (hb.oneLine ? [c.headline.replace(/\s*\n\s*/g, ' ')] : c.headline.split('\n'))
-    .map((l) => upper(l.trim()))
-    .filter(Boolean)
-  if (headLines.length) {
-    const font = fitFont(headLines, hb.font, hb.w, hb.h, 1.04)
+  // Başlık ve alt metin (satırlar ve yazı boyutu text.ts'te belirlenir)
+  const text = layoutText(c, size, s, plan ? plan.textY - size.headline.y : 0)
+  if (text.head) {
+    const t = text.head
     body.push(
-      `<div class="el head" style="${box(hb)}font-size:${r(font)}px;text-align:${hb.align};justify-content:${hb.align === 'left' ? 'flex-start' : 'center'};${enter('up', TIMING.headline)}">` +
-        `<div>${headLines.map(esc).join('<br>')}</div></div>`,
+      `<div class="el head" style="${box(t)}font-size:${r(t.text.font)}px;text-align:${t.align};justify-content:${t.align === 'left' ? 'flex-start' : 'center'};${enter('up', TIMING.headline)}">` +
+        `<div>${t.text.lines.map(esc).join('<br>')}</div></div>`,
     )
   }
-
-  // Alt metin
-  if (size.sub && c.subline.trim()) {
-    const sb = size.sub
+  if (text.sub) {
+    const t = text.sub
     body.push(
-      `<div class="el sub" style="${box(sb)}font-size:${sb.font}px;text-align:${sb.align};${enter('up', TIMING.sub)}">${esc(c.subline.trim())}</div>`,
+      `<div class="el sub" style="${box(t)}font-size:${r(t.text.font)}px;text-align:${t.align};justify-content:${t.align === 'left' ? 'flex-start' : 'center'};${enter('up', TIMING.sub)}">` +
+        `<div>${t.text.lines.map(esc).join('<br>')}</div></div>`,
     )
   }
 
@@ -79,6 +89,13 @@ export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve): s
     body.push(
       `<img class="el img" src="${src}" alt="" style="${box(sl.img)}z-index:${sl.z};${enter('zoom', d)}">`,
     )
+  })
+
+  // Kampanya rozeti (tek ürünlü yerleşimde)
+  const promoSrc = resolve('promo')
+  slots.forEach((sl) => {
+    if (!sl.promo || !promoSrc) return
+    body.push(`<img class="el promo" src="${promoSrc}" alt="" style="${box(sl.promo)}z-index:25;${enter('pop', TIMING.tag + 0.25)}">`)
   })
 
   // Özellikler (laptopun altında)
@@ -97,21 +114,35 @@ export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve): s
     const p = products[sl.index]
     if (!sl.tag || !p || (!p.name && !p.price)) return
     const t = sl.tag
+    const rowFont = r(P.fonts.badge * MODEL_SCALE * sl.tagScale)
+    const pct = discountPercent(p)
+    const old = p.oldPrice?.trim()
     body.push(
       `<div class="el tagpos" style="left:${r(t.x)}px;top:${r(t.y)}px;transform:translate(-50%,-100%);z-index:${30 + sl.z}">` +
-        `<div class="tag" style="font-size:${P.fonts.price}px;transform-origin:50% 100%;${enter('pop', TIMING.tag + k * TIMING.tagStep)}">` +
-        (p.name ? `<span class="badge" style="font-size:${P.fonts.badge}px">${esc(p.name.toUpperCase())}</span>` : '') +
-        (p.price ? `<span class="price">${esc(p.price)}</span>` : '') +
+        `<div class="tag" style="font-size:${r(P.fonts.price * sl.tagScale)}px;transform-origin:50% 100%;${enter('pop', TIMING.tag + k * TIMING.tagStep)}">` +
+        (p.name ? `<span class="tagrow" style="font-size:${rowFont}px"><span class="badge">${esc(p.name.toUpperCase())}</span></span>` : '') +
+        // yeşil kutu: üstte çizili eski fiyat, altta yeni fiyat; yanında pembe indirim kutusu
+        (p.price || pct
+          ? `<span class="pricerow">` +
+            (p.price
+              ? `<span class="price${pct ? ' with-disc' : ''}">` +
+                (old ? `<span class="old">${esc(old)}</span>` : '') +
+                `<span class="now">${esc(p.price)}</span></span>`
+              : '') +
+            (pct ? `<span class="disc"><span class="pct">%${pct}</span><span class="word">İNDİRİM</span></span>` : '') +
+            `</span>`
+          : '') +
         `</div></div>`,
     )
   })
 
   // Buton
-  const cb = size.cta
+  const cb = size.cta && plan ? { ...size.cta, y: plan.ctaY } : size.cta
   const cta = upper(c.ctaText.trim())
-  if (cta) {
+  if (cb && cta) {
     const border = Math.max(1, Math.round(cb.h / 22))
-    const font = fitFont(cta.split(' ').length > 1 && cb.w < cb.h * 1.6 ? cta.split(' ') : [cta], cb.font, cb.w - border * 2 - cb.h * 0.3, cb.h, 1.1)
+    // buton metni her boyutta tek satır; sığmazsa yazı küçülür
+    const font = fitFont([cta], cb.font, cb.w - border * 2 - cb.h * 0.5, cb.h, 1.1)
     body.push(
       `<div class="el ctapos" style="${box(cb)}z-index:60;${enter('up', TIMING.cta)}">` +
         `<div class="cta" style="font-size:${r(font)}px;border-width:${border}px">${esc(cta)}</div></div>`,
@@ -130,23 +161,34 @@ export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve): s
 html,body{width:${W}px;height:${H}px;overflow:hidden;background:${col.bg}}
 body{font-family:${FONT_STACK};font-weight:${BANNER_FONT.weight};color:${col.text};-webkit-font-smoothing:antialiased}
 a#ad{position:absolute;inset:0;display:block;overflow:hidden;color:inherit;text-decoration:none;cursor:pointer;
-  width:${W}px;height:${H}px;border:1px solid rgba(255,255,255,.12)}
+  width:${W}px;height:${H}px;${size.set === 'GDN' ? 'border:1px solid rgba(255,255,255,.12)' : ''}}
 .bg{position:absolute;inset:0;background:radial-gradient(ellipse ${glowW}% ${glowH}% at ${gx}% ${gy}%,${col.bg2},transparent 72%),${col.bg};background-size:cover;background-position:center}
 .el{position:absolute}
+.bgimg{max-width:none}
+.promo{object-fit:contain}
 .logo{object-fit:contain}
-.head{display:flex;align-items:center;line-height:1.04;white-space:nowrap}
-.sub{line-height:1.3;opacity:.92;overflow:hidden}
+.head{display:flex;align-items:center;line-height:${HEAD_LH};white-space:nowrap}
+.sub{display:flex;align-items:center;line-height:${SUB_LH};white-space:nowrap;opacity:.92;font-weight:${BANNER_FONT.mediumWeight}}
 .img{object-fit:contain;object-position:center bottom;filter:drop-shadow(0 ${Math.round(H / 90) + 2}px ${Math.round(H / 45) + 4}px rgba(0,0,0,.55))}
 .feats{list-style:none;line-height:1.3;text-align:center;overflow:hidden;opacity:.9}
 .feats li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .feats li:before{content:"";display:inline-block;width:.42em;height:.42em;background:${col.priceBg};margin-right:.4em;vertical-align:.08em}
 .tag{display:flex;flex-direction:column;align-items:flex-start;filter:drop-shadow(0 0 .35em ${tagShadow})}
-.badge{position:relative;z-index:1;margin-left:1.6em;margin-bottom:-1px;padding:.32em 1.1em .26em .7em;background:${col.badgeBg};color:${col.badgeText};
-  font-weight:700;line-height:1;white-space:nowrap;letter-spacing:.02em;clip-path:polygon(0 0,calc(100% - .8em) 0,100% 100%,0 100%)}
-.price{display:block;padding:.13em .34em .11em;background:${col.priceBg};color:${col.priceText};font-weight:700;line-height:1.15;white-space:nowrap;
-  clip-path:polygon(0 0,calc(100% - .32em) 0,100% .32em,100% 100%,.32em 100%,0 calc(100% - .32em))}
+.tagrow{position:relative;z-index:1;display:flex;margin-left:1.3em;margin-bottom:-1px}
+.badge{padding:.32em 1.1em .26em .7em;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:.02em;
+  background:${col.badgeBg};color:${col.badgeText};clip-path:polygon(0 0,calc(100% - .8em) 0,100% 100%,0 100%)}
+.pricerow{display:flex;align-items:stretch}
+.price{display:flex;flex-direction:column;justify-content:center;padding:.13em .34em .11em;background:${col.priceBg};color:${col.priceText};
+  font-weight:700;line-height:1.15;white-space:nowrap;clip-path:polygon(0 0,calc(100% - .32em) 0,100% .32em,100% 100%,.32em 100%,0 calc(100% - .32em))}
+.price.with-disc{clip-path:polygon(0 0,100% 0,100% 100%,.32em 100%,0 calc(100% - .32em))}
+.old{font-size:${OLD_PRICE_SCALE}em;line-height:1.05;opacity:.75;text-decoration:line-through;text-decoration-thickness:.12em}
+.disc{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:.08em .32em .08em .3em;
+  background:${col.discountBg};color:${col.discountText};font-weight:700;line-height:.95;white-space:nowrap;
+  clip-path:polygon(0 0,calc(100% - .32em) 0,100% .32em,100% 100%,0 100%)}
+.disc .pct{font-size:${DISCOUNT_PCT_SCALE}em}
+.disc .word{font-size:.3em;letter-spacing:.04em;margin-top:.15em}
 .ctapos{display:flex}
-.cta{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;background:${col.ctaBg};color:${col.ctaText};
+.cta{flex:1;display:flex;white-space:nowrap;align-items:center;justify-content:center;text-align:center;background:${col.ctaBg};color:${col.ctaText};
   border:2px solid ${col.ctaText};font-weight:700;line-height:1.1;letter-spacing:.03em;
   animation:pulse ${TIMING.pulseDur}s ease-in-out ${TIMING.pulseStart}s ${TIMING.pulseCount}}
 ${Object.values(KEYFRAMES).join('\n')}
@@ -174,10 +216,10 @@ ${body.join('\n')}
 // ---------- yardımcılar ----------
 
 /** Seçili logonun bu boyutta kullanılan parçaları ve kutuları */
-export function logoParts(c: Campaign, size: BannerSize): { key: LogoPart; rect: Rect }[] {
+export function logoParts(c: Campaign, size: BannerSize, dy = 0): { key: LogoPart; rect: Rect }[] {
   const logo = getLogo(c.logoId)
-  if (!logo) return []
-  const L = size.logo
+  if (!logo || !size.logo) return []
+  const L = { ...size.logo, y: size.logo.y + dy }
   if (size.logoMode === 'icon') return [{ key: 'logoIcon', rect: L }]
   if (size.logoMode === 'full') return [{ key: 'logo', rect: L }]
   // stacked: yazı tam genişlikte altta, ikon kalan yükseklikte üstte
@@ -191,48 +233,6 @@ export function logoParts(c: Campaign, size: BannerSize): { key: LogoPart; rect:
 
 const r = (v: number) => Math.round(v * 10) / 10
 const box = (b: Rect) => `left:${r(b.x)}px;top:${r(b.y)}px;width:${r(b.w)}px;height:${r(b.h)}px;`
-const upper = (s: string) => s.toLocaleUpperCase('tr-TR')
-
-/** Font yüklenmeden önce kullanılan tahmini karakter genişlikleri (em, Saira Semi Condensed Bold) */
-function charW(ch: string): number {
-  if (' ,.:;!\'|'.includes(ch)) return 0.24
-  if ('Iİ'.includes(ch)) return 0.26
-  if ('MW'.includes(ch)) return 0.78
-  if ('J'.includes(ch)) return 0.46
-  if (/[0-9]/.test(ch)) return 0.52
-  if ('%&'.includes(ch)) return 0.7
-  if (/[a-zçğıöşü]/.test(ch)) return 0.5
-  return 0.58
-}
-
-/** Banner fontu sayfada gerçekten yüklendi mi (check() tanımsız fontta da true döner) */
-export function bannerFontLoaded(): boolean {
-  if (typeof document === 'undefined' || !document.fonts) return false
-  return [...document.fonts].some(
-    (f) => f.family.replace(/['"]/g, '') === BANNER_FONT.family && f.status === 'loaded',
-  )
-}
-
-let measureCtx: CanvasRenderingContext2D | null | undefined
-/** Metnin 1px yazı boyutundaki genişliği; font yüklüyse canvas ile gerçek ölçüm */
-function textW(s: string): number {
-  const spec = `${BANNER_FONT.weight} 100px '${BANNER_FONT.family}'`
-  if (bannerFontLoaded()) {
-    if (measureCtx === undefined) measureCtx = document.createElement('canvas').getContext('2d')
-    if (measureCtx) {
-      measureCtx.font = spec
-      return measureCtx.measureText(s).width / 100
-    }
-  }
-  return [...s].reduce((t, ch) => t + charW(ch), 0)
-}
-
-/** Satırların kutuya sığacağı en büyük yazı boyutu (en fazla `max`) */
-function fitFont(lines: string[], max: number, w: number, h: number, lh: number): number {
-  const widest = Math.max(...lines.map(textW), 0.01)
-  return Math.max(4, Math.min(max, w / widest, h / (lines.length * lh)))
-}
-
 function esc(s: string): string {
   return s
     .replace(/&/g, '&amp;')

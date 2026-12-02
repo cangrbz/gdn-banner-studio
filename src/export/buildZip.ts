@@ -2,8 +2,10 @@ import JSZip from 'jszip'
 import type { BannerSize, Campaign } from '../types'
 import { logoParts, maxImageBox, renderBanner, type AssetKey, type LogoPart } from '../banner/renderBanner'
 import { getLogo } from '../banner/logos'
+import { getPromo } from '../banner/promos'
 import { PLACEHOLDER_HUES, placeholderLaptopSvg } from '../banner/placeholder'
-import { coverJpeg, dataUrlToBytes, fitPng, isSvg, loadImage } from './images'
+import { bakedBackgroundJpeg, dataUrlToBytes, fitPng, isSvg, loadImage } from './images'
+import { backgroundRect, layoutProducts, settingsFor } from '../banner/layout'
 
 /** Google Ads HTML5 limitleri */
 export const GDN_LIMITS = { maxZipBytes: 150 * 1024, maxFiles: 40 }
@@ -53,6 +55,10 @@ export async function buildSizeZip(c: Campaign, size: BannerSize, startLevel = 1
   // Görselleri bir kere yükle
   const productImgs = await Promise.all(c.products.map((_, i) => loadImage(productSrc(c, i))))
   const bgImg = c.background ? await loadImage(c.background) : null
+  // Kampanya rozeti: sadece tek ürünlü yerleşimde yeri varsa
+  const promo = getPromo(c.promoId)
+  const promoRect = promo ? layoutProducts(size, c, settingsFor(c, size))[0]?.promo ?? null : null
+  const promoImg = promo && promoRect ? await loadImage(promo.src) : null
 
   let last: SizeResult | null = null
   for (let lv = startLevel; lv < LEVELS.length; lv++) {
@@ -74,9 +80,15 @@ export async function buildSizeZip(c: Campaign, size: BannerSize, startLevel = 1
     // Arka plan
     if (bgImg) {
       names.bg = 'bg.jpg'
-      zip.file('bg.jpg', await coverJpeg(bgImg, size.width * Math.min(L.scale, 1.5), size.height * Math.min(L.scale, 1.5), L.jpeg))
+      // ayarlanmış konum ve boyut, banner ölçüsünde tek bir JPEG'e işlenir
+      const rect = backgroundRect(size, settingsFor(c, size), bgImg.naturalWidth / bgImg.naturalHeight)
+      zip.file('bg.jpg', await bakedBackgroundJpeg(bgImg, size.width, size.height, rect, c.colors.bg, Math.min(L.scale, 1.5), L.jpeg))
     }
     // Logo
+    if (promoImg && promoRect) {
+      names.promo = 'promo.png'
+      zip.file('promo.png', fitPng(promoImg, promoRect.w * L.scale, promoRect.h * L.scale, L.colors))
+    }
     const logo = getLogo(c.logoId)
     if (logo) {
       for (const { key } of logoParts(c, size)) {
@@ -86,7 +98,7 @@ export async function buildSizeZip(c: Campaign, size: BannerSize, startLevel = 1
       }
     }
 
-    const html = renderBanner(c, size, (k) => names[k] ?? null)
+    const html = renderBanner(c, size, (k) => names[k] ?? null, { bakedBackground: true })
     zip.file('index.html', html)
 
     const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE', compressionOptions: { level: 9 } })
@@ -101,22 +113,6 @@ export async function buildSizeZip(c: Campaign, size: BannerSize, startLevel = 1
   return last!
 }
 
-export async function buildAll(
-  c: Campaign,
-  sizes: BannerSize[],
-  onProgress?: (done: number, total: number) => void,
-): Promise<{ results: SizeResult[]; bundle: Blob }> {
-  const results: SizeResult[] = []
-  for (const s of sizes) {
-    results.push(await buildSizeZip(c, s))
-    onProgress?.(results.length, sizes.length)
-  }
-  const outer = new JSZip()
-  const base = slug(c.campaignName) || 'gdn-set'
-  for (const r of results) outer.file(`${base}_${r.size.id}.zip`, r.zip)
-  const bundle = await outer.generateAsync({ type: 'blob', compression: 'STORE' })
-  return { results, bundle }
-}
 
 export const kb = (b: number) => `${(b / 1024).toFixed(1)} KB`
 

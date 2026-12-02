@@ -11,6 +11,7 @@
     "build:single": "tsc -b && vite build --mode single --outDir dist-single"
   },
   "dependencies": {
+    "html-to-image": "^1.11.11",
     "jszip": "^3.10.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

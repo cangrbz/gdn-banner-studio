@@ -1,6 +1,7 @@
 import type { Product } from '../types'
 import { MAX_FEATURES } from '../types'
 import { ImageField } from './ImageField'
+import { discountPercent } from '../banner/pricing'
 
 interface Props {
   index: number
@@ -16,6 +17,7 @@ interface Props {
 export function ProductCard({ index, product: p, canRemove, canMoveUp, canMoveDown, onChange, onRemove, onMove }: Props) {
   const set = <K extends keyof Product>(k: K, v: Product[K]) => onChange({ ...p, [k]: v })
   const fid = (k: string) => `${p.id}-${k}`
+  const autoDiscount = discountPercent({ ...p, discount: '' })
 
   return (
     <article className="product">
@@ -48,6 +50,25 @@ export function ProductCard({ index, product: p, canRemove, canMoveUp, canMoveDo
           <input id={fid('price')} value={p.price} onChange={(e) => set('price', e.target.value)} placeholder="54.999 TL" className="num" />
         </div>
       </div>
+
+      <div className="grid2">
+        <div className="field">
+          <label className="field-label" htmlFor={fid('oldPrice')}>Eski fiyat</label>
+          <input id={fid('oldPrice')} value={p.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="64.999 TL" className="num" />
+        </div>
+        <div className="field">
+          <label className="field-label" htmlFor={fid('discount')}>İndirim (%)</label>
+          <input
+            id={fid('discount')}
+            inputMode="numeric"
+            value={p.discount}
+            onChange={(e) => set('discount', e.target.value)}
+            placeholder={autoDiscount ? `Otomatik (${autoDiscount})` : 'Otomatik'}
+            className="num"
+          />
+        </div>
+      </div>
+      <span className="field-hint">Eski fiyat banner'da üstü çizili görünür. İndirim boş bırakılırsa eski ve yeni fiyattan hesaplanır.</span>
 
       <div className="field">
         <span className="field-label">

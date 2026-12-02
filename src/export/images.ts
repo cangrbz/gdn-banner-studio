@@ -38,13 +38,24 @@ export function fitPng(img: HTMLImageElement, boxW: number, boxH: number, colors
   return new Uint8Array(buf)
 }
 
-/** Arka planı banner boyutuna kırparak (cover) JPEG'e çevirir. */
-export async function coverJpeg(img: HTMLImageElement, w: number, h: number, quality: number): Promise<Uint8Array> {
-  const { c, ctx } = canvas(w, h)
-  const s = Math.max(c.width / img.naturalWidth, c.height / img.naturalHeight)
-  const dw = img.naturalWidth * s
-  const dh = img.naturalHeight * s
-  ctx.drawImage(img, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh)
+/**
+ * Arka planı banner boyutunda JPEG'e çevirir. Görsel `rect` kutusuna (banner
+ * koordinatlarında) çizilir; açıkta kalan yerler `fill` rengiyle dolar.
+ * @param k çözünürlük çarpanı (1 = banner pikseli)
+ */
+export async function bakedBackgroundJpeg(
+  img: HTMLImageElement,
+  bannerW: number,
+  bannerH: number,
+  rect: { x: number; y: number; w: number; h: number },
+  fill: string,
+  k: number,
+  quality: number,
+): Promise<Uint8Array> {
+  const { c, ctx } = canvas(bannerW * k, bannerH * k)
+  ctx.fillStyle = fill
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.drawImage(img, rect.x * k, rect.y * k, rect.w * k, rect.h * k)
   const blob: Blob = await new Promise((res) => c.toBlob((b) => res(b!), 'image/jpeg', quality))
   return new Uint8Array(await blob.arrayBuffer())
 }

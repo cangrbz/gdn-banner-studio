@@ -8,6 +8,8 @@ export const emptyProduct = (): Product => ({
   image: null,
   name: '',
   price: '',
+  oldPrice: '',
+  discount: '',
   features: [],
 })
 
@@ -19,7 +21,9 @@ export const exampleCampaign = (): Campaign => ({
   subline: 'Oyun laptoplarını keşfet.',
   ctaText: 'Hemen keşfet',
   background: null,
+  backgroundAspect: null,
   logoId: 'tulpar',
+  promoId: 'omur-boyu-bakim',
   colors: {
     bg: '#000000',
     bg2: '#0f4d12',
@@ -28,6 +32,8 @@ export const exampleCampaign = (): Campaign => ({
     priceText: '#000000',
     badgeBg: '#8a2be2',
     badgeText: '#ffffff',
+    discountBg: '#ff2d8a',
+    discountText: '#ffffff',
     ctaBg: '#000000',
     ctaText: '#ffffff',
   },
@@ -37,6 +43,8 @@ export const exampleCampaign = (): Campaign => ({
       image: null,
       name: 'Zenith G6 V3.5',
       price: '54.999 TL',
+      oldPrice: '64.999 TL',
+      discount: '',
       features: ['RTX 5060', '165 Hz ekran', '16 GB RAM'],
     },
     {
@@ -44,6 +52,8 @@ export const exampleCampaign = (): Campaign => ({
       image: null,
       name: 'Zenith G6 V3.9',
       price: '69.999 TL',
+      oldPrice: '84.999 TL',
+      discount: '',
       features: ['RTX 5070', '240 Hz ekran', '32 GB RAM'],
     },
     {
@@ -51,41 +61,10 @@ export const exampleCampaign = (): Campaign => ({
       image: null,
       name: 'Zenith S8 V1.2',
       price: '149.999 TL',
+      oldPrice: '',
+      discount: '',
       features: ['RTX 5090', 'Mini LED ekran', '64 GB RAM'],
     },
   ],
   sizeSettings: {},
 })
-
-const KEY = 'gdn-banner-studio:v2'
-
-export function loadCampaign(): Campaign | null {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return null
-    const c = JSON.parse(raw) as Campaign
-    // Eksik alanları örnekten tamamla (eski kayıtlar için)
-    const ex = exampleCampaign()
-    return { ...ex, ...c, colors: { ...ex.colors, ...c.colors }, sizeSettings: c.sizeSettings ?? {} }
-  } catch {
-    return null
-  }
-}
-
-export function saveCampaign(c: Campaign) {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(c))
-  } catch {
-    // Görseller kotayı aşarsa en azından metinleri sakla
-    try {
-      const lite: Campaign = {
-        ...c,
-        background: null,
-        products: c.products.map((p) => ({ ...p, image: null })),
-      }
-      localStorage.setItem(KEY, JSON.stringify(lite))
-    } catch {
-      /* depolama yok */
-    }
-  }
-}

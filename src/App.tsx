@@ -1,17 +1,35 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { Campaign, Product, SizeSettings } from './types'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { Campaign, Product, SizeSet, SizeSettings } from './types'
 import { MAX_PRODUCTS } from './types'
-import { SIZES } from './banner/sizes'
+import { SETS, SIZES } from './banner/sizes'
 import { BANNER_FONT, bannerFontLoaded, renderBanner } from './banner/renderBanner'
-import { settingsFor } from './banner/layout'
-import { buildAll, buildSizeZip, kb, slug, type SizeResult } from './export/buildZip'
-import { logoSrc, productSrc } from './export/buildZip'
+import { isCustomized, settingsFor } from './banner/layout'
+import { layoutText } from './banner/text'
+import { buildSizeZip, kb, slug, type SizeResult } from './export/buildZip'
+import { buildCampaignBundle, fileBase } from './export/bundle'
+import { dataResolver, renderPng } from './export/png'
 import { LOGOS } from './banner/logos'
-import { emptyProduct, exampleCampaign, loadCampaign, saveCampaign } from './state/defaults'
+import { PROMOS } from './banner/promos'
+import { emptyProduct, exampleCampaign } from './state/defaults'
+import {
+  deleteProject,
+  getProject,
+  listProjects,
+  newProjectId,
+  openInitialProject,
+  projectFile,
+  putProject,
+  readProjectFile,
+  setCurrentProjectId,
+  type Project,
+} from './state/projects'
+import { ProjectsDialog } from './components/ProjectsDialog'
 import { saveFile } from './lib/download'
+import { loadImage } from './export/images'
 import { ImageField } from './components/ImageField'
 import { ProductCard } from './components/ProductCard'
 import { PreviewCard } from './components/PreviewCard'
+import { SizeInspector } from './components/SizeInspector'
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value)
@@ -22,8 +40,18 @@ function useDebounced<T>(value: T, ms: number): T {
   return v
 }
 
+const previewResolver = dataResolver
+
 export default function App() {
-  const [c, setCampaign] = useState<Campaign>(() => loadCampaign() ?? exampleCampaign())
+  const [c, setCampaign] = useState<Campaign>(exampleCampaign)
+  /** açık projenin kimliği; proje deposu yüklenene kadar null */
+  const [projectId, setProjectId] = useState<string | null>(null)
+  const [savedAt, setSavedAt] = useState<number | null>(null)
+  const [saveError, setSaveError] = useState(false)
+  const [showProjects, setShowProjects] = useState(false)
+  const [projectsVersion, setProjectsVersion] = useState(0)
+  /** projeden yüklenen (henüz değiştirilmemiş) kampanya: tekrar kaydedilmez */
+  const loadedRef = useRef<Campaign | null>(null)
   const [replay, setReplay] = useState(0)
   // Düzenleme başlayınca önizlemeler animasyonu yeniden oynatmadan son kareyi
   // gösterir; "Animasyonu tekrar oynat" ile animasyon yeniden açılır.
@@ -43,28 +71,70 @@ export default function App() {
   const debounced = useDebounced(c, 300)
 
   // Banner fontu yüklenince başlıklar gerçek ölçüyle yeniden sığdırılır
-  const fontSpec = `${BANNER_FONT.weight} 16px '${BANNER_FONT.family}'`
-  const [fontReady, setFontReady] = useState(bannerFontLoaded)
+  const [fontReady, setFontReady] = useState(() => bannerFontLoaded(BANNER_FONT.weight) && bannerFontLoaded(BANNER_FONT.mediumWeight))
   useEffect(() => {
     if (fontReady) return
-    document.fonts.load(fontSpec, 'AaĞğŞşİıÇçÖöÜü').then(() => setFontReady(true), () => {})
-  }, [fontReady, fontSpec])
+    const load = (w: number) => document.fonts.load(`${w} 16px '${BANNER_FONT.family}'`, 'AaĞğŞşİıÇçÖöÜü')
+    Promise.all([load(BANNER_FONT.weight), load(BANNER_FONT.mediumWeight)]).then(() => setFontReady(true), () => {})
+  }, [fontReady])
 
-  useEffect(() => saveCampaign(debounced), [debounced])
+  // Otomatik kayıt: düzenleme durulunca (debounced === c) açık projeye yazılır.
+  // Proje değişirken debounced bir an eski projeyi gösterir; c'ye eşit olmadığı için yazılmaz.
+  useEffect(() => {
+    if (!projectId || debounced !== c || debounced === loadedRef.current) return
+    const now = Date.now()
+    putProject({ id: projectId, name: debounced.campaignName, updatedAt: now, campaign: debounced }).then(
+      () => {
+        setSavedAt(now)
+        setSaveError(false)
+      },
+      () => setSaveError(true),
+    )
+  }, [debounced, c, projectId])
   // İçerik değişince eski ölçümler geçersiz
   useEffect(() => setResults({}), [debounced])
 
+  // Üstteki sekme: hangi setin banner'ları gösteriliyor (çıktı her zaman tüm setler)
+  const [activeSet, setActiveSet] = useState<SizeSet>('GDN')
+  const visible = useMemo(() => SIZES.filter((s) => s.set === activeSet), [activeSet])
+
   const htmls = useMemo(() => {
     const out: Record<string, string> = {}
-    for (const s of SIZES) {
-      out[s.id] = renderBanner(debounced, s, (k) => {
-        if (k === 'bg') return debounced.background
-        if (k === 'logo' || k === 'logoIcon' || k === 'logoWord') return logoSrc(debounced, k)
-        return productSrc(debounced, Number(k.slice(1)))
-      })
-    }
+    for (const s of visible) out[s.id] = renderBanner(debounced, s, previewResolver(debounced))
     return out
-  }, [debounced, fontReady])
+  }, [debounced, fontReady, visible])
+
+  // Ayar paneli: seçili boyut. Paneldeki önizleme beklemeden (debounce'suz) güncellenir.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selIndex = visible.findIndex((s) => s.id === selectedId)
+  const selected = selIndex >= 0 ? visible[selIndex] : null
+  const inspectorHtml = useMemo(
+    () => (selected ? renderBanner(c, selected, previewResolver(c)) : ''),
+    [c, selected, fontReady],
+  )
+  const step = useCallback(
+    (dir: 1 | -1) =>
+      setSelectedId((id) => {
+        const i = visible.findIndex((s) => s.id === id)
+        return visible[(i + dir + visible.length) % visible.length].id
+      }),
+    [visible],
+  )
+  // ← / → boyutlar arası geçiş, Esc kapatır (yazı alanındayken oklar alana ait)
+  useEffect(() => {
+    if (!selectedId) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return setSelectedId(null)
+      const t = e.target
+      if (t instanceof Element && t.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (e.key === 'ArrowRight') step(1)
+      else if (e.key === 'ArrowLeft') step(-1)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectedId, step])
 
   const set = <K extends keyof Campaign>(k: K, v: Campaign[K]) => setC((prev) => ({ ...prev, [k]: v }))
   const setColor = (k: keyof Campaign['colors'], v: string) => setC((prev) => ({ ...prev, colors: { ...prev.colors, [k]: v } }))
@@ -75,24 +145,121 @@ export default function App() {
       else delete next[id]
       return { ...prev, sizeSettings: next }
     })
+  // Arka plan görselinin en/boy oranı konumlandırma için saklanır
+  const setBackground = (v: string | null) => {
+    setC((prev) => ({ ...prev, background: v, backgroundAspect: null }))
+    if (v) loadImage(v).then((img) => setCampaign((prev) => (prev.background === v ? { ...prev, backgroundAspect: img.naturalWidth / img.naturalHeight } : prev)))
+  }
+  // Oranı olmayan eski kayıtlar için
+  useEffect(() => {
+    const v = c.background
+    if (!v || c.backgroundAspect) return
+    loadImage(v).then((img) => setCampaign((prev) => (prev.background === v ? { ...prev, backgroundAspect: img.naturalWidth / img.naturalHeight } : prev)))
+  }, [c.background, c.backgroundAspect])
   const setProducts = (fn: (ps: Product[]) => Product[]) => setC((prev) => ({ ...prev, products: fn(prev.products) }))
 
   const base = slug(c.campaignName) || 'gdn-set'
+
+  // ---------- projeler ----------
+
+  function loadProject(p: Project) {
+    loadedRef.current = p.campaign
+    setCampaign(p.campaign)
+    setProjectId(p.id)
+    setCurrentProjectId(p.id)
+    setSavedAt(p.updatedAt)
+    setResults({})
+    setSelectedId(null)
+    replayAll()
+    setProjectsVersion((v) => v + 1)
+  }
+
+  // Açılışta son açık proje (yoksa eski kayıt ya da örnek) yüklenir
+  useEffect(() => {
+    openInitialProject().then(loadProject, (e: Error) => {
+      setStatus(`Projeler yüklenemedi: ${e.message}`)
+      setProjectId(newProjectId())
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /** Proje değiştirmeden önce açık projedeki son değişikliği hemen yazar */
+  async function flushSave() {
+    if (projectId && c !== loadedRef.current) {
+      await putProject({ id: projectId, name: c.campaignName, updatedAt: Date.now(), campaign: c })
+    }
+  }
+
+  async function createProject(campaign: Campaign, message: string) {
+    await flushSave()
+    const p: Project = { id: newProjectId(), name: campaign.campaignName, updatedAt: Date.now(), campaign }
+    await putProject(p)
+    loadProject(p)
+    setShowProjects(false)
+    setStatus(message)
+  }
+
+  async function openProject(id: string) {
+    await flushSave()
+    const p = await getProject(id)
+    if (!p) return setStatus('Proje bulunamadı')
+    loadProject(p)
+    setShowProjects(false)
+    setStatus(`"${p.name}" açıldı`)
+  }
+
+  async function duplicateProject(id: string) {
+    await flushSave()
+    const src = await getProject(id)
+    if (!src) return
+    const name = `${src.campaign.campaignName} (kopya)`
+    await createProject({ ...src.campaign, campaignName: name }, `"${name}" oluşturuldu`)
+  }
+
+  async function removeProject(id: string) {
+    await deleteProject(id)
+    if (id === projectId) {
+      // silinen proje flushSave ile yeniden yazılmasın
+      loadedRef.current = c
+      const [next] = await listProjects()
+      if (next) {
+        await openProject(next.id)
+      } else {
+        await createProject({ ...exampleCampaign(), campaignName: 'Yeni kampanya' }, 'Yeni proje oluşturuldu')
+      }
+    }
+    setProjectsVersion((v) => v + 1)
+    setStatus('Proje silindi')
+  }
+
+  async function exportProject() {
+    await saveFile(`${base}.json`, projectFile(c))
+    setStatus(`${base}.json kaydedildi`)
+  }
+
+  async function importProject(file: File) {
+    try {
+      const campaign = await readProjectFile(file)
+      await createProject(campaign, `"${campaign.campaignName}" dosyadan açıldı`)
+    } catch (e) {
+      setStatus((e as Error).message)
+    }
+  }
 
   async function exportAll() {
     setBusy(true)
     setStatus('Hazırlanıyor…')
     try {
-      const { results: rs, bundle } = await buildAll(c, SIZES, (d, t) => setStatus(`Sıkıştırılıyor ${d}/${t}`))
+      const { results: rs, bundle } = await buildCampaignBundle(c, SIZES, (d, t) => setStatus(`Hazırlanıyor ${d}/${t}`))
       setResults(Object.fromEntries(rs.map((r) => [r.size.id, r])))
       const over = rs.filter((r) => !r.ok).length
-      const res = await saveFile(`${base}_GDN-set.zip`, bundle)
+      const res = await saveFile(`${base}.zip`, bundle)
       setStatus(
         res === 'declined'
           ? 'İndirme iptal edildi'
           : over
-            ? `${rs.length} boyut indirildi, ${over} tanesi 150 KB sınırını aşıyor`
-            : `${rs.length} boyut indirildi, hepsi GDN sınırları içinde`,
+            ? `${SIZES.length} boyut indirildi, ${over} GDN boyutu 150 KB sınırını aşıyor`
+            : `${SIZES.length} boyut indirildi (GDN, SM, PMAX)`,
       )
     } catch (e) {
       setStatus(`Dışa aktarılamadı: ${(e as Error).message}`)
@@ -107,10 +274,24 @@ export default function App() {
     try {
       const r = await buildSizeZip(c, size)
       setResults((prev) => ({ ...prev, [id]: r }))
-      await saveFile(`${base}_${id}.zip`, new Blob([r.zip as BlobPart], { type: 'application/zip' }))
-      setStatus(`${id} indirildi (${kb(r.bytes)})`)
+      await saveFile(`${fileBase(c, size)}.zip`, new Blob([r.zip as BlobPart], { type: 'application/zip' }))
+      setStatus(`${fileBase(c, size)}.zip indirildi (${kb(r.bytes)})`)
     } catch (e) {
       setStatus(`Dışa aktarılamadı: ${(e as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function exportPng(id: string) {
+    const size = SIZES.find((s) => s.id === id)!
+    setBusy(true)
+    try {
+      const blob = await renderPng(c, size)
+      await saveFile(`${fileBase(c, size)}.png`, blob)
+      setStatus(`${fileBase(c, size)}.png indirildi (${kb(blob.size)})`)
+    } catch (e) {
+      setStatus(`PNG oluşturulamadı: ${(e as Error).message}`)
     } finally {
       setBusy(false)
     }
@@ -119,7 +300,7 @@ export default function App() {
   async function measure() {
     setBusy(true)
     const rs: Record<string, SizeResult> = {}
-    for (const s of SIZES) {
+    for (const s of SIZES.filter((x) => x.set === 'GDN')) {
       setStatus(`Ölçülüyor ${s.id}`)
       rs[s.id] = await buildSizeZip(c, s)
       setResults({ ...rs })
@@ -136,27 +317,37 @@ export default function App() {
           <span className="brand-mark" aria-hidden="true" />
           <div>
             <h1>Laptop GDN Stüdyosu</h1>
-            <p className="brand-sub">HTML5 banner seti · {SIZES.length} boyut · {c.products.length} ürün</p>
+            <p className="brand-sub">
+              {c.campaignName || 'Adsız kampanya'} ·{' '}
+              {saveError ? (
+                <span className="save-error">Kaydedilemedi</span>
+              ) : savedAt ? (
+                <span>Kaydedildi {new Date(savedAt).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}</span>
+              ) : (
+                'Yükleniyor…'
+              )}
+            </p>
           </div>
         </div>
         <div className="topbar-actions">
           {status && <span className="status" role="status">{status}</span>}
+          <button type="button" className="btn-ghost" onClick={() => setShowProjects(true)}>Projeler</button>
           <button type="button" className="btn-ghost" onClick={replayAll}>Animasyonu tekrar oynat</button>
-          <button type="button" className="btn-ghost" onClick={measure} disabled={busy}>Boyutları ölç</button>
+          <button type="button" className="btn-ghost" onClick={measure} disabled={busy} title="GDN ZIP'lerinin 150 KB sınırına göre boyutunu ölçer">GDN boyutlarını ölç</button>
           <button type="button" className="btn-primary" onClick={exportAll} disabled={busy}>
-            {busy ? 'Çalışıyor…' : 'Tüm seti indir (.zip)'}
+            {busy ? 'Çalışıyor…' : 'Hepsini indir (.zip)'}
           </button>
         </div>
       </header>
 
-      <div className="workspace">
+      <div className={`workspace${selected ? ' inspecting' : ''}`}>
         <aside className="panel">
           <section className="section">
             <h2 className="section-title">Kampanya</h2>
             <div className="field">
               <label className="field-label" htmlFor="campaignName">Kampanya adı</label>
               <input id="campaignName" value={c.campaignName} onChange={(e) => set('campaignName', e.target.value)} />
-              <span className="field-hint">Dosya adlarında kullanılır: <code>{base}_300x250.zip</code></span>
+              <span className="field-hint">Klasör ve dosya adlarında kullanılır: <code>{base}_gdn_300x250.zip</code>, <code>{base}_sm_1080x1080.png</code></span>
             </div>
             <div className="field">
               <label className="field-label" htmlFor="clickUrl">Tıklama adresi (clickTag)</label>
@@ -184,7 +375,12 @@ export default function App() {
 
           <section className="section">
             <h2 className="section-title">Görünüm</h2>
-            <ImageField label="Arka plan" hint="Her boyuta ortalanıp kırpılır" value={c.background} onChange={(v) => set('background', v)} />
+            <ImageField
+              label="Arka plan"
+              hint="Her boyutta konumu ve büyüklüğü banner ayarlarından değişir"
+              value={c.background}
+              onChange={setBackground}
+            />
             <div className="field">
               <span className="field-label" id="logo-label">Logo</span>
               <div className="logo-picker" role="radiogroup" aria-labelledby="logo-label">
@@ -211,6 +407,28 @@ export default function App() {
               </div>
               <span className="field-hint">Dar boyutlarda sadece ikon, dikey boyutlarda ikon ve yazı üst üste kullanılır.</span>
             </div>
+            <div className="field">
+              <span className="field-label" id="promo-label">Kampanya rozeti</span>
+              <div className="logo-picker" role="radiogroup" aria-labelledby="promo-label">
+                {[...PROMOS, null].map((pr) => {
+                  const id = pr?.id ?? ''
+                  return (
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={c.promoId === id}
+                      key={id || 'none'}
+                      className={`logo-option${c.promoId === id ? ' selected' : ''}`}
+                      onClick={() => set('promoId', id)}
+                    >
+                      {pr ? <img src={pr.src} alt="" /> : <span className="logo-none">Yok</span>}
+                      <span className="logo-name">{pr?.label ?? 'Rozet yok'}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              <span className="field-hint">Sadece tek ürünlü banner'larda görünür: kare ve yatay boyutlarda fiyatın altında, dikey boyutlarda ürünün altında.</span>
+            </div>
             <div className="swatches">
               {(
                 [
@@ -221,6 +439,8 @@ export default function App() {
                   ['priceText', 'Fiyat yazısı'],
                   ['badgeBg', 'Rozet zemini'],
                   ['badgeText', 'Rozet yazısı'],
+                  ['discountBg', 'İndirim zemini'],
+                  ['discountText', 'İndirim yazısı'],
                   ['ctaBg', 'Buton zemini'],
                   ['ctaText', 'Buton yazısı'],
                 ] as const
@@ -281,12 +501,30 @@ export default function App() {
         </aside>
 
         <main className="stage">
+          <div className="set-tabs" role="tablist" aria-label="Banner seti">
+            {SETS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={activeSet === t.id}
+                className={activeSet === t.id ? 'on' : ''}
+                onClick={() => {
+                  setActiveSet(t.id)
+                  setSelectedId(null)
+                }}
+              >
+                <span className="set-tab-name">{t.label}</span>
+                <span className="set-tab-meta">{t.hint} · {SIZES.filter((s) => s.set === t.id).length} boyut</span>
+              </button>
+            ))}
+          </div>
           <div className="stage-note">
-            Öğeler sırayla girer ve son karede kalır. Her banner'ın altındaki ayarlarla laptop aralığını,
-            fiyat etiketinin konumunu ve özelliklerin gösterilip gösterilmeyeceğini o boyuta özel değiştirebilirsin.
+            Öğeler sırayla girer ve son karede kalır. Bir banner'a tıklayınca sağda o boyutun ayarları açılır:
+            laptop aralığı, fiyat etiketinin konumu ve hangi öğelerin gösterileceği.
           </div>
           <div className="previews">
-            {SIZES.map((s) => (
+            {visible.map((s) => (
               <PreviewCard
                 key={s.id}
                 size={s}
@@ -296,14 +534,50 @@ export default function App() {
                 result={results[s.id]}
                 busy={busy}
                 onDownload={() => exportOne(s.id)}
-                settings={settingsFor(c, s)}
-                onSettings={(patch) => setSizeSettings(s.id, patch)}
-                onResetSettings={() => setSizeSettings(s.id, null)}
+                onDownloadPng={() => exportPng(s.id)}
+                selected={s.id === selectedId}
+                customized={isCustomized(c, s)}
+                onSelect={() => setSelectedId((id) => (id === s.id ? null : s.id))}
               />
             ))}
           </div>
         </main>
+
+        {selected && (
+          <SizeInspector
+            size={selected}
+            html={inspectorHtml}
+            replayKey={replay}
+            animate={animate}
+            settings={settingsFor(c, selected)}
+            customized={isCustomized(c, selected)}
+            productCount={Math.min(3, c.products.length)}
+            hasBackground={!!c.background}
+            text={layoutText(c, selected, settingsFor(c, selected))}
+            index={selIndex}
+            total={visible.length}
+            onSettings={(patch) => setSizeSettings(selected.id, patch)}
+            onReset={() => setSizeSettings(selected.id, null)}
+            onPrev={() => step(-1)}
+            onNext={() => step(1)}
+            onClose={() => setSelectedId(null)}
+          />
+        )}
       </div>
+
+      {showProjects && (
+        <ProjectsDialog
+          currentId={projectId}
+          version={projectsVersion}
+          onOpen={openProject}
+          onNew={() => createProject({ ...exampleCampaign(), campaignName: 'Yeni kampanya' }, 'Yeni proje oluşturuldu')}
+          onDuplicate={duplicateProject}
+          onDelete={removeProject}
+          onExport={exportProject}
+          onImport={importProject}
+          onClose={() => setShowProjects(false)}
+        />
+      )}
     </div>
   )
 }
