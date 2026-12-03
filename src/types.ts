@@ -61,6 +61,11 @@ export interface SizeSettings {
   subLines: number
   /** alt metin yazı boyutu (px); 0 = otomatik */
   subFont: number
+  /**
+   * Dikey logolu boyutlarda logo düzeni: 'auto' → yer daralınca (laptoplar küçülmek
+   * zorunda kalınca) yatay logoya geçer; 'stacked' dikey; 'full' yatay
+   */
+  logoLayout: 'auto' | 'stacked' | 'full'
 }
 
 export interface Campaign {
@@ -76,8 +81,15 @@ export interface Campaign {
   backgroundAspect: number | null
   /** banner/logos.ts içindeki logo id'si; boş → logo yok */
   logoId: string
-  /** banner/promos.ts içindeki kampanya rozeti; boş → rozet yok. Sadece tek ürünlü banner'larda görünür. */
-  promoId: string
+  /**
+   * Açık kampanya rozetleri (banner/promos.ts kimlikleri). Banner'da her zaman
+   * promos.ts'teki sabit sırayla dizilir; boş → rozet yok. Sadece tek ürünlü banner'larda görünür.
+   */
+  promoIds: string[]
+  /** Açık partner logoları (banner/partners.ts); sabit sırayla dizilir. Boş → gösterilmez. */
+  partnerIds: string[]
+  /** Windows 11 logosunun rengi: otomatikte koyu zeminde beyaz, açık zeminde mavi */
+  windowsColor: 'auto' | 'white' | 'blue'
   colors: Colors
   products: Product[]
   /** boyut id → ayar; olmayan alanlar boyutun varsayılanından gelir */
@@ -117,6 +129,24 @@ export interface ProductsLayout {
   /** etiketin laptop üst kenarından ne kadar aşağı (laptopun üzerine) ineceği */
   tagDrop: number
   fonts: { badge: number; price: number; feature: number }
+}
+
+/**
+ * Partner logolarının yeri:
+ *  - header: marka logosu sola kayar, logolar aynı satırda sağa yaslanır
+ *  - above-cta: butonun hemen üstünde, ortalı (ürün alanı kısalır)
+ *  - beside-cta: butonun sağında, aynı hizada
+ *  - cta-row: buton sol alta, logolar sağ alta (aynı satır); Intel rozeti buton yüksekliğinde
+ *  - corner: sağ alt köşe (`right` / `bottom` kenarlardan uzaklık)
+ */
+export interface PartnerSlot {
+  mode: 'header' | 'above-cta' | 'beside-cta' | 'cta-row' | 'corner'
+  /** logo grubunun en fazla yüksekliği (px) */
+  h: number
+  right?: number
+  bottom?: number
+  /** tek logo açıkken o logonun `soloScale`'ine uygulanan çarpan (ör. GDN'de Windows biraz küçük) */
+  soloK?: number
 }
 
 /** Tek ürünlü banner yerleşimi: ürün alanını laptop, büyük fiyat etiketi ve rozet paylaşır */
@@ -175,5 +205,7 @@ export interface BannerSize {
   cta: (Rect & { font: number }) | null
   /** tek ürün seçildiğinde kullanılan yerleşim; yoksa normal dizilim */
   single?: SingleLayout
+  /** partner logolarının bu boyuttaki yeri; yoksa bu boyutta gösterilmez */
+  partners?: PartnerSlot
   defaults: SizeSettings
 }

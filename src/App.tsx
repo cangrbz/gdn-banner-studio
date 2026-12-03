@@ -3,13 +3,14 @@ import type { Campaign, Product, SizeSet, SizeSettings } from './types'
 import { MAX_PRODUCTS } from './types'
 import { SETS, SIZES } from './banner/sizes'
 import { BANNER_FONT, bannerFontLoaded, renderBanner } from './banner/renderBanner'
-import { isCustomized, settingsFor } from './banner/layout'
+import { effectiveSize, isCustomized, settingsFor } from './banner/layout'
 import { layoutText } from './banner/text'
 import { buildSizeZip, kb, slug, type SizeResult } from './export/buildZip'
 import { buildCampaignBundle, fileBase } from './export/bundle'
 import { dataResolver, renderPng } from './export/png'
-import { LOGOS } from './banner/logos'
+import { LOGOS, getLogo } from './banner/logos'
 import { PROMOS } from './banner/promos'
+import { PARTNERS, windowsIsWhite } from './banner/partners'
 import { emptyProduct, exampleCampaign } from './state/defaults'
 import {
   deleteProject,
@@ -365,7 +366,7 @@ export default function App() {
             <div className="field">
               <label className="field-label" htmlFor="subline">Alt metin</label>
               <input id="subline" value={c.subline} onChange={(e) => set('subline', e.target.value)} />
-              <span className="field-hint">Dar boyutlarda (320×50, 728×90, 970×250) gösterilmez.</span>
+              <span className="field-hint">Dar boyutlarda (320×50, 970×250) gösterilmez.</span>
             </div>
             <div className="field">
               <label className="field-label" htmlFor="ctaText">Buton metni</label>
@@ -408,26 +409,93 @@ export default function App() {
               <span className="field-hint">Dar boyutlarda sadece ikon, dikey boyutlarda ikon ve yazı üst üste kullanılır.</span>
             </div>
             <div className="field">
-              <span className="field-label" id="promo-label">Kampanya rozeti</span>
-              <div className="logo-picker" role="radiogroup" aria-labelledby="promo-label">
-                {[...PROMOS, null].map((pr) => {
-                  const id = pr?.id ?? ''
+              <span className="field-label" id="promo-label">
+                Kampanya rozetleri <span className="field-count">{c.promoIds.length}/{PROMOS.length}</span>
+              </span>
+              <div className="logo-picker promo-picker" role="group" aria-labelledby="promo-label">
+                {PROMOS.map((pr, i) => {
+                  const on = c.promoIds.includes(pr.id)
                   return (
                     <button
                       type="button"
-                      role="radio"
-                      aria-checked={c.promoId === id}
-                      key={id || 'none'}
-                      className={`logo-option${c.promoId === id ? ' selected' : ''}`}
-                      onClick={() => set('promoId', id)}
+                      role="checkbox"
+                      aria-checked={on}
+                      key={pr.id}
+                      className={`logo-option${on ? ' selected' : ''}`}
+                      onClick={() =>
+                        set('promoIds', on ? c.promoIds.filter((x) => x !== pr.id) : [...c.promoIds, pr.id])
+                      }
                     >
-                      {pr ? <img src={pr.src} alt="" /> : <span className="logo-none">Yok</span>}
-                      <span className="logo-name">{pr?.label ?? 'Rozet yok'}</span>
+                      <span className="promo-order num">{i + 1}</span>
+                      <span className={`promo-check${on ? ' on' : ''}`} aria-hidden="true">{on ? '✓' : ''}</span>
+                      <img src={pr.src} alt="" />
+                      <span className="logo-name">{pr.label}</span>
                     </button>
                   )
                 })}
               </div>
-              <span className="field-hint">Sadece tek ürünlü banner'larda görünür: kare ve yatay boyutlarda fiyatın altında, dikey boyutlarda ürünün altında.</span>
+              <span className="field-hint">
+                Açık rozetler banner'da her zaman bu sırayla yan yana dizilir. Sadece tek ürünlü banner'larda görünür:
+                kare ve yatay boyutlarda fiyatın altında, dikey boyutlarda ürünün altında.
+              </span>
+            </div>
+            <div className="field">
+              <span className="field-label" id="partner-label">
+                Partner logoları <span className="field-count">{c.partnerIds.length}/{PARTNERS.length}</span>
+              </span>
+              <div className="logo-picker promo-picker" role="group" aria-labelledby="partner-label">
+                {PARTNERS.map((pt, i) => {
+                  const on = c.partnerIds.includes(pt.id)
+                  const white = pt.recolor && windowsIsWhite(c)
+                  return (
+                    <button
+                      type="button"
+                      role="checkbox"
+                      aria-checked={on}
+                      key={pt.id}
+                      className={`logo-option${on ? ' selected' : ''}`}
+                      onClick={() =>
+                        set('partnerIds', on ? c.partnerIds.filter((x) => x !== pt.id) : [...c.partnerIds, pt.id])
+                      }
+                    >
+                      <span className="promo-order num">{i + 1}</span>
+                      <span className={`promo-check${on ? ' on' : ''}`} aria-hidden="true">{on ? '✓' : ''}</span>
+                      <img src={pt.src} alt="" className={white ? 'img-white' : undefined} />
+                      <span className="logo-name">{pt.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              {c.partnerIds.includes('windows-11') && (
+                <div className="nfield-row">
+                  <span className="field-label">Windows 11 rengi</span>
+                  <div className="segmented" role="radiogroup" aria-label="Windows 11 rengi">
+                    {(
+                      [
+                        ['auto', 'Otomatik'],
+                        ['white', 'Beyaz'],
+                        ['blue', 'Mavi'],
+                      ] as const
+                    ).map(([v, t]) => (
+                      <button
+                        key={v}
+                        type="button"
+                        role="radio"
+                        aria-checked={c.windowsColor === v}
+                        className={c.windowsColor === v ? 'on' : ''}
+                        onClick={() => set('windowsColor', v)}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <span className="field-hint">
+                Intel rozeti buton yüksekliğinde. 300×250, 336×280, PMAX 960×1200, 1080×1080 ve 1200×628'de sağ altta (buton sola kayar), 160×600, 300×600, 300×1050 ve PMAX 1080×1920'de butonun üstünde (tek üründe rozetlerin altında), 970×250'de butonun yanında,
+                SM'de sağ alt köşede. 320×50'de gösterilmez. Otomatik renkte
+                Windows koyu zeminde beyaz, açık zeminde mavi.
+              </span>
             </div>
             <div className="swatches">
               {(
@@ -553,7 +621,8 @@ export default function App() {
             customized={isCustomized(c, selected)}
             productCount={Math.min(3, c.products.length)}
             hasBackground={!!c.background}
-            text={layoutText(c, selected, settingsFor(c, selected))}
+            text={layoutText(c, effectiveSize(c, selected), settingsFor(c, selected))}
+            logoUsed={selected.logoMode === 'stacked' && getLogo(c.logoId) ? effectiveSize(c, selected).logoMode : null}
             index={selIndex}
             total={visible.length}
             onSettings={(patch) => setSizeSettings(selected.id, patch)}

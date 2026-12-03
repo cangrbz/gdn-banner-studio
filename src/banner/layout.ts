@@ -1,5 +1,7 @@
 import type { BannerSize, Campaign, Rect, SingleLayout, SizeSettings } from '../types'
-import { getPromo } from './promos'
+import { activePromos, promoGroupAspect } from './promos'
+import { activePartners, partnerRowAspect } from './partners'
+import { getLogo, svgAspect } from './logos'
 import { layoutText, textW } from './text'
 import { anyOldPrice, discountPercent } from './pricing'
 
@@ -24,7 +26,7 @@ export interface ProductSlot {
   /** etiket yazı ölçeği (1 = boyutun etiket fontları) */
   tagScale: number
   features: Rect | null
-  /** kampanya rozeti (sadece tek ürünlü yerleşimde) */
+  /** kampanya rozetleri grubunun kutusu (sadece tek ürünlü yerleşimde; içinde rozetler yan yana) */
   promo: Rect | null
 }
 
@@ -71,9 +73,12 @@ export function productsArea(size: BannerSize, c: Campaign, s: SizeSettings): Re
   // yayılan yerleşimde ürün alanı tam olarak plandaki ürün bloğudur
   const plan = c.products.length > 1 ? stackPlan(c, size, s) : null
   if (plan) return { ...a, y: plan.productY, h: plan.productH }
-  if (!size.textFlow) return a
+  // butonun üstündeki partner logoları satırı kadar ürün alanının altı kısalır (160×600)
+  const above = size.partners?.mode === 'above-cta' ? partnerPlacement(c, size, null)?.box : null
+  const bottom = above ? Math.min(a.y + a.h, above.y - above.h * 0.5) : a.y + a.h
+  if (!size.textFlow) return { ...a, h: bottom - a.y }
   const top = (layoutText(c, size, s).bottom ?? a.y) + (size.textGap ?? 4)
-  return { ...a, y: top, h: Math.max(20, a.y + a.h - top) }
+  return { ...a, y: top, h: Math.max(20, bottom - top) }
 }
 
 /**
@@ -173,11 +178,15 @@ export function layoutProducts(size: BannerSize, c: Campaign, s: SizeSettings): 
 
 /** Tek ürün yerleşiminde laptop, fiyat sütunu ve rozet arasındaki boşluk */
 const SINGLE_GAP = 6
-/** yayılan planda gruplar arasındaki en küçük boşluk (banner genişliğiyle orantılı, en az 10 px) */
-const stackMinGap = (size: BannerSize) => Math.max(10, size.width * 0.035)
+/** yayılan planda gruplar arasındaki en küçük boşluk (banner'ın kısa kenarıyla orantılı, en az 10 px) */
+const stackMinGap = (size: BannerSize) => Math.max(10, Math.min(size.width, size.height) * 0.035)
 
 /** Dikeyde yayılan banner'da öğelerin dikey konumları */
 export interface StackPlan {
+  /** laptoplar yüksekliğe sığmadığı için varsayılan boyutlarından küçültüldü */
+  squeezed: boolean
+  /** gruplar arasındaki boşluk (px) */
+  gap: number
   logoY: number
   textY: number
   /** ürün bloğunun üst kenarı (fiyat etiketi dahil) */
@@ -187,6 +196,8 @@ export interface StackPlan {
   /** tek ürün: laptop genişliği */
   laptopW: number
   promoY: number | null
+  /** butonun üstündeki partner logoları satırı (above-cta) */
+  partnerY: number | null
   ctaY: number
 }
 
@@ -208,7 +219,10 @@ export function stackPlan(c: Campaign, size: BannerSize, s: SizeSettings): Stack
   const logoH = size.logo?.h ?? 0
   const ctaH = size.cta?.h ?? 0
   const top = size.logo?.y ?? size.headline.y
-  const bottom = size.height - (size.cta ? size.cta.y + size.cta.h : L.area.y + L.area.h)
+  let bottom = size.height - (size.cta ? size.cta.y + size.cta.h : L.area.y + L.area.h)
+  // sağ alt köşedeki partner logoları ürünlerin üstüne binmesin: altta onlara yer ayrılır
+  const corner = size.partners?.mode === 'corner' ? partnerPlacement(c, size, null)?.box : null
+  if (corner) bottom = Math.max(bottom, size.height - corner.y + corner.h * 0.4)
   const avail = size.height - top - bottom
 
   const text = layoutText(c, size, s)
@@ -219,7 +233,7 @@ export function stackPlan(c: Campaign, size: BannerSize, s: SizeSettings): Stack
   const tagAbove = Math.max(0, tagH - L.tagDrop * tagScale - s.tagOffset)
   const lines = s.showFeatures ? featureLines(c) : 0
   const featBlock = lines ? lines * L.fonts.feature * 1.3 + 4 + 3 : 0
-  const promoH = singleStack && S!.promoH > 0 && getPromo(c.promoId) ? S!.promoH : 0
+  const promoH = singleStack ? stackPromoBox(size, c)?.h ?? 0 : 0
 
   // ürün bloğu: tek üründe laptop genişliğinden, çok üründe yan yana dizilimin
   // (genişliğe sığdırılmış) ortadaki laptopundan hesaplanır
@@ -234,11 +248,14 @@ export function stackPlan(c: Campaign, size: BannerSize, s: SizeSettings): Stack
   }
 
   // gruplar: logo, metin, ürün, rozet, buton (boş olanlar sayılmaz)
-  const groups = [logoH, textH, 1, promoH, ctaH].filter((h) => h > 0).length
+  // butonun üstündeki partner logoları satırı da bir grup gibi yer alır (160×600)
+  const partnerH = size.partners?.mode === 'above-cta' ? partnerPlacement(c, size, null)?.box.h ?? 0 : 0
+  const groups = [logoH, textH, 1, promoH, partnerH, ctaH].filter((h) => h > 0).length
   // logo / buton yoksa o uçta yarım boşluk: blok ortalanır
   const slots = groups - 1 + (logoH ? 0 : 0.5) + (ctaH ? 0 : 0.5)
-  const fixed = logoH + textH + tagAbove + featBlock + promoH + ctaH
+  const fixed = logoH + textH + tagAbove + featBlock + promoH + partnerH + ctaH
   const maxH = avail - fixed - stackMinGap(size) * slots
+  const squeezed = laptopW * LAPTOP_RATIO * SQUEEZE > maxH
   if (laptopW * LAPTOP_RATIO > maxH) laptopW = Math.max(10, maxH) / LAPTOP_RATIO
   const productH = tagAbove + laptopW * LAPTOP_RATIO + featBlock
   const g = slots > 0 ? (avail - fixed - laptopW * LAPTOP_RATIO) / slots : 0
@@ -255,7 +272,155 @@ export function stackPlan(c: Campaign, size: BannerSize, s: SizeSettings): Stack
     promoY = y
     y += promoH + g
   }
-  return { logoY, textY, productY, productH, laptopW, promoY, ctaY: y }
+  let partnerY: number | null = null
+  if (partnerH) {
+    partnerY = y
+    y += partnerH + g
+  }
+  return { squeezed, gap: g, logoY, textY, productY, productH, laptopW, promoY, partnerY, ctaY: y }
+}
+
+/** laptoplar bu orandan fazla küçülmek zorunda kalırsa yer dar sayılır */
+const SQUEEZE = 0.97
+
+/** Yer dar mı: ürünler yüksekliğe sığmadığı için küçülüyor ya da (yayılan yerleşimde) aralıklar çok daralmış */
+function productsSqueezed(c: Campaign, size: BannerSize, s: SizeSettings): boolean {
+  const plan = stackPlan(c, size, s)
+  // yayılan yerleşimde boşluklar en küçük değere yaklaştıysa da yer dar sayılır
+  if (plan) return plan.squeezed || plan.gap < stackMinGap(size) * 1.8
+  const n = Math.min(3, c.products.length)
+  if (n < 2) return false
+  const L = size.products
+  const a = productsArea(size, c, s)
+  const tagH = s.showTags ? tagHeight(L.fonts, anyOldPrice(c.products)) : 0
+  const tagAbove = Math.max(0, tagH - L.tagDrop - s.tagOffset)
+  const lines = s.showFeatures ? featureLines(c) : 0
+  const featH = lines ? lines * L.fonts.feature * 1.3 + 4 : 0
+  if (L.arrange === 'col') {
+    const maxH = (a.h - (L.gap + s.gap) * (n - 1)) / n - (featH ? featH + 3 : 0) - tagAbove
+    return L.laptopW * LAPTOP_RATIO * SQUEEZE > maxH
+  }
+  const depth = n === 3 ? [L.sideScale, 1, L.sideScale] : Array(n).fill(1)
+  const fitW = (a.w - L.gap * (n - 1)) / depth.reduce((t, k) => t + L.laptopW * k, 0)
+  const fitH = (a.h - featH - tagAbove) / (L.laptopW * LAPTOP_RATIO)
+  return fitH < Math.min(1, fitW) * SQUEEZE
+}
+
+/**
+ * Dikey logoyu (ikon üstte, yazı altta) aynı genişlikte yatay logoya çevirir; logo
+ * alçaldığı kadar metin ve ürün alanı yukarı kayar.
+ */
+function withFullLogo(c: Campaign, size: BannerSize): BannerSize {
+  const L = size.logo!
+  const logo = getLogo(c.logoId)!
+  const m = size.headline.x
+  const w = Math.min(size.width - 2 * m, L.w * 1.25)
+  const h = Math.min(L.h, w / svgAspect(logo.full))
+  const d = L.h - h
+  const a = size.products.area
+  return {
+    ...size,
+    logo: { x: (size.width - w) / 2, y: L.y, w, h },
+    logoMode: 'full',
+    headline: { ...size.headline, y: size.headline.y - d },
+    sub: size.sub && { ...size.sub, y: size.sub.y - d },
+    products: { ...size.products, area: { ...a, y: a.y - d, h: a.h + d } },
+  }
+}
+
+/**
+ * Bu kampanyada kullanılacak boyut tanımı. Dikey logolu boyutlarda logo düzeni
+ * ayardan (logoLayout) gelir; otomatikte yer daralırsa (laptoplar küçülüyor ya da aralıklar çok dar) yatay logo kullanılır.
+ * Banner'ı çizen ve ölçen her yer boyutu buradan almalı.
+ */
+export function effectiveSize(c: Campaign, size: BannerSize): BannerSize {
+  if (size.logoMode !== 'stacked' || !size.logo || !getLogo(c.logoId)) return size
+  const s = settingsFor(c, size)
+  const mode = s.logoLayout ?? 'auto'
+  if (mode === 'stacked') return size
+  if (mode === 'full' || productsSqueezed(c, size, s)) return withFullLogo(c, size)
+  return size
+}
+
+/** Marka logosunun banner'da çizilen genişliği (kutuya oranı korunarak sığdırılmış) */
+function drawnLogoWidth(c: Campaign, size: BannerSize): number {
+  const L = size.logo
+  const logo = getLogo(c.logoId)
+  if (!L || !logo) return 0
+  if (size.logoMode === 'stacked') return L.w
+  return Math.min(L.w, L.h * svgAspect(size.logoMode === 'icon' ? logo.icon : logo.full))
+}
+
+export interface PartnerPlacement {
+  /** partner logoları grubunun kutusu (içinde logolar yan yana) */
+  box: Rect
+  /** header modunda marka logosunun sola kaymış kutusu; diğer modlarda null */
+  logo: Rect | null
+  /** cta-row modunda butonun sola kaymış x konumu */
+  ctaX?: number
+}
+
+/**
+ * Partner logolarının (Intel, Windows) bu boyuttaki yeri. Grup sığmazsa küçülür;
+ * boyutta yer tanımlı değilse ya da açık logo yoksa null.
+ * @param plan dikeyde yayılan yerleşimde logo / buton konumları
+ */
+export function partnerPlacement(c: Campaign, size: BannerSize, plan: StackPlan | null): PartnerPlacement | null {
+  const P = size.partners
+  const items = activePartners(c.partnerIds, P?.soloK)
+  if (!P || !items.length) return null
+  const aspect = partnerRowAspect(items)
+  // grup yüksekliği kare rozete göredir; yalnızca alçak logolar (Windows) açıksa kutu onların boyuna iner
+  const drawnScale = Math.max(...items.map((p) => p.scale))
+  const fit = (maxW: number, maxH: number) => {
+    let h = maxH
+    let w = h * aspect
+    if (w > maxW) {
+      w = Math.max(0, maxW)
+      h = w / aspect
+    }
+    return { w, h: h * drawnScale }
+  }
+  const W = size.width
+  const m = size.headline.x
+  switch (P.mode) {
+    case 'header': {
+      const L = size.logo
+      if (!L || !getLogo(c.logoId)) return null
+      const ly = plan ? plan.logoY : L.y
+      const logoW = drawnLogoWidth(c, size)
+      const { w, h } = fit(W - 2 * m - logoW - W * 0.05, Math.min(P.h, L.h))
+      return {
+        box: { x: W - m - w, y: ly + (L.h - h) / 2, w, h },
+        logo: { x: m, y: L.y, w: size.logoMode === 'stacked' ? L.w : logoW, h: L.h },
+      }
+    }
+    case 'above-cta': {
+      if (!size.cta) return null
+      const { w, h } = fit(W - 2 * m, P.h)
+      const y = plan?.partnerY ?? size.cta.y - h * 1.5
+      return { box: { x: (W - w) / 2, y, w, h }, logo: null }
+    }
+    case 'beside-cta': {
+      const cb = size.cta
+      if (!cb) return null
+      const gap = cb.h * 0.4
+      const { w, h } = fit(size.headline.x + size.headline.w - (cb.x + cb.w + gap), Math.min(P.h, cb.h))
+      return { box: { x: cb.x + cb.w + gap, y: cb.y + (cb.h - h) / 2, w, h }, logo: null }
+    }
+    case 'cta-row': {
+      const cb = size.cta
+      if (!cb) return null
+      // Intel rozeti buton yüksekliğinde; grup butonla aynı satırda sağa yaslanır
+      const { w, h } = fit(W - 2 * m - cb.w - W * 0.05, cb.h)
+      const cy = (plan ? plan.ctaY : cb.y) + cb.h / 2
+      return { box: { x: W - m - w, y: cy - h / 2, w, h }, logo: null, ctaX: m }
+    }
+    case 'corner': {
+      const { w, h } = fit(W * 0.5, P.h)
+      return { box: { x: W - (P.right ?? m) - w, y: size.height - (P.bottom ?? m) - h, w, h }, logo: null }
+    }
+  }
 }
 
 /**
@@ -263,9 +428,24 @@ export function stackPlan(c: Campaign, size: BannerSize, s: SizeSettings): Stack
  * ve altında rozet (etiket sütuna sığmazsa küçülür). 'stack': fiyat laptopun üstünde,
  * rozet ürünün altında; blok alanda dikey ortalanır.
  */
+/**
+ * Dikey (stack) tek ürün yerleşiminde rozet grubunun ölçüsü: en fazla `promoH` yüksekliğinde,
+ * banner genişliğinin %92'sini aşmayacak şekilde (3 rozet yan yana dar banner'a da sığsın).
+ */
+function stackPromoBox(size: BannerSize, c: Campaign): { w: number; h: number } | null {
+  const S = size.single
+  const promos = activePromos(c.promoIds)
+  if (!S || S.promoH <= 0 || !promos.length) return null
+  const aspect = promoGroupAspect(promos)
+  const w = Math.min(S.promoH * aspect, size.width * 0.92)
+  return { w, h: w / aspect }
+}
+
 function layoutSingle(size: BannerSize, c: Campaign, s: SizeSettings, a: Rect, S: SingleLayout, tagH0: number, featH: number): ProductSlot {
   const L = size.products
-  const promo = S.promoH > 0 ? getPromo(c.promoId) : null
+  const promos = S.promoH > 0 ? activePromos(c.promoIds) : []
+  // rozetler yan yana tek bir grup gibi yerleşir
+  const promo = promos.length ? { aspect: promoGroupAspect(promos) } : null
   const featBlock = featH ? featH + 3 : 0
   const user = s.mainSize / 100
 
@@ -279,7 +459,7 @@ function layoutSingle(size: BannerSize, c: Campaign, s: SizeSettings, a: Rect, S
     const h = w * LAPTOP_RATIO
     const cx = size.width / 2
     const img = { x: cx - w / 2, y: plan.productY + tagAbove, w, h }
-    const pw = promo ? S.promoH * promo.aspect : 0
+    const box = stackPromoBox(size, c)
     return {
       index: 0,
       img,
@@ -287,7 +467,7 @@ function layoutSingle(size: BannerSize, c: Campaign, s: SizeSettings, a: Rect, S
       tag: s.showTags ? { x: cx, y: img.y + drop + s.tagOffset } : null,
       tagScale: S.tagScale,
       features: featH ? { x: img.x, y: img.y + h + 3, w, h: featH } : null,
-      promo: promo && plan.promoY !== null ? { x: cx - pw / 2, y: plan.promoY, w: pw, h: S.promoH } : null,
+      promo: box && plan.promoY !== null ? { x: cx - box.w / 2, y: plan.promoY, w: box.w, h: box.h } : null,
     }
   }
 
@@ -299,8 +479,14 @@ function layoutSingle(size: BannerSize, c: Campaign, s: SizeSettings, a: Rect, S
   const img = { x: a.x + (colW - w) / 2, y: a.y + (a.h - h - featBlock) / 2, w, h }
 
   // promoBeside: rozet laptopun hemen yanında kendi sütununda, fiyat en sağda
-  const besideH = promo && S.promoBeside ? Math.min(S.promoH, a.h) : 0
-  const besideW = besideH * (promo?.aspect ?? 1)
+  let besideH = promo && S.promoBeside ? Math.min(S.promoH, a.h) : 0
+  let besideW = besideH * (promo?.aspect ?? 1)
+  // birden çok rozet yan yana: laptop sütunu dışındaki alanın yarısını aşmasın
+  const besideMaxW = (a.w - colW) * 0.5
+  if (besideW > besideMaxW) {
+    besideW = besideMaxW
+    besideH = besideW / (promo?.aspect ?? 1)
+  }
   const besideX = a.x + colW + SINGLE_GAP
 
   // sağ sütun: fiyat etiketi (sütuna sığacak ölçekte) ve altında rozet

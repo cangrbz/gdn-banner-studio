@@ -1,6 +1,8 @@
 import type { BannerSize, Campaign, Rect } from '../types'
-import { DISCOUNT_PCT_SCALE, MODEL_SCALE, OLD_PRICE_SCALE, backgroundRect, layoutProducts, settingsFor, stackPlan } from './layout'
+import { DISCOUNT_PCT_SCALE, MODEL_SCALE, OLD_PRICE_SCALE, backgroundRect, effectiveSize, layoutProducts, partnerPlacement, settingsFor, stackPlan } from './layout'
+import { activePartners, splitPartnerRow, windowsIsWhite } from './partners'
 import { discountPercent } from './pricing'
+import { activePromos, splitPromoGroup } from './promos'
 import { getLogo, svgAspect } from './logos'
 import { KEYFRAMES, TIMING, enter } from './timeline'
 import { BANNER_FONT, HEAD_LH, SUB_LH, fitFont, layoutText, upper } from './text'
@@ -14,7 +16,8 @@ export { BANNER_FONT, bannerFontLoaded } from './text'
  *  - önizlemede data URL,
  *  - export'ta ZIP içindeki dosya adı ("p0.png" gibi).
  */
-export type AssetKey = 'bg' | 'promo' | LogoPart | `p${number}`
+/** promo0, promo1, ... → açık rozetler; partner0, partner1, ... → açık partner logoları (sabit sırayla) */
+export type AssetKey = 'bg' | `promo${number}` | `partner${number}` | LogoPart | `p${number}`
 export type LogoPart = 'logo' | 'logoIcon' | 'logoWord'
 
 const FONT_STACK = `'${BANNER_FONT.family}','Arial Narrow',Arial,sans-serif`
@@ -29,7 +32,8 @@ export interface RenderOptions {
   bakedBackground?: boolean
 }
 
-export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve, opts: RenderOptions = {}): string {
+export function renderBanner(c: Campaign, baseSize: BannerSize, resolve: Resolve, opts: RenderOptions = {}): string {
+  const size = effectiveSize(c, baseSize)
   const s = settingsFor(c, size)
   const products = c.products.slice(0, 3)
   const slots = layoutProducts(size, c, s)
@@ -52,15 +56,29 @@ export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve, op
   }
 
   // Logo
-  const pos = size.headline.align === 'left' ? 'left center' : 'center'
   // dikeyde yayılan banner'larda (tek ürünlü kule, SM/PMAX dikey) logo, metin ve buton yeniden dağıtılır
   const plan = stackPlan(c, size, s)
-  for (const part of logoParts(c, size, plan && size.logo ? plan.logoY - size.logo.y : 0)) {
+  // partner logoları üst satırdaysa marka logosu sola kayar
+  const partners = partnerPlacement(c, size, plan)
+  const pos = size.headline.align === 'left' || partners?.logo ? 'left center' : 'center'
+  for (const part of logoParts(c, size, plan && size.logo ? plan.logoY - size.logo.y : 0, partners?.logo ?? undefined)) {
     const src = resolve(part.key)
     if (!src) continue
+    const partPos = size.logoMode === 'stacked' ? 'center' : pos
     body.push(
-      `<img class="el logo" src="${src}" alt="" style="${box(part.rect)}object-position:${pos};${enter('down', TIMING.logo)}">`,
+      `<img class="el logo" src="${src}" alt="" style="${box(part.rect)}object-position:${partPos};${enter('down', TIMING.logo)}">`,
     )
+  }
+
+  // Partner logoları (Intel, Windows); Windows koyu zeminde beyaz
+  if (partners) {
+    const white = windowsIsWhite(c)
+    splitPartnerRow(partners.box, activePartners(c.partnerIds, size.partners?.soloK)).forEach(({ item, rect }, i) => {
+      const src = resolve(`partner${i}`)
+      if (!src) return
+      const cls = item.recolor && white ? 'el partner pw' : 'el partner'
+      body.push(`<img class="${cls}" src="${src}" alt="" style="${box(rect)}${enter('down', TIMING.logo + 0.1 + i * 0.08)}">`)
+    })
   }
 
   // Başlık ve alt metin (satırlar ve yazı boyutu text.ts'te belirlenir)
@@ -92,10 +110,14 @@ export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve, op
   })
 
   // Kampanya rozeti (tek ürünlü yerleşimde)
-  const promoSrc = resolve('promo')
+  const promos = activePromos(c.promoIds)
   slots.forEach((sl) => {
-    if (!sl.promo || !promoSrc) return
-    body.push(`<img class="el promo" src="${promoSrc}" alt="" style="${box(sl.promo)}z-index:25;${enter('pop', TIMING.tag + 0.25)}">`)
+    if (!sl.promo || !promos.length) return
+    splitPromoGroup(sl.promo, promos).forEach(({ rect }, i) => {
+      const src = resolve(`promo${i}`)
+      if (!src) return
+      body.push(`<img class="el promo" src="${src}" alt="" style="${box(rect)}z-index:25;${enter('pop', TIMING.tag + 0.25 + i * 0.1)}">`)
+    })
   })
 
   // Özellikler (laptopun altında)
@@ -137,7 +159,9 @@ export function renderBanner(c: Campaign, size: BannerSize, resolve: Resolve, op
   })
 
   // Buton
-  const cb = size.cta && plan ? { ...size.cta, y: plan.ctaY } : size.cta
+  // cta-row modunda (PMAX) partner logoları varken buton sol alta kayar
+  const ctaBase = size.cta && partners?.ctaX !== undefined ? { ...size.cta, x: partners.ctaX } : size.cta
+  const cb = ctaBase && plan ? { ...ctaBase, y: plan.ctaY } : ctaBase
   const cta = upper(c.ctaText.trim())
   if (cb && cta) {
     const border = Math.max(1, Math.round(cb.h / 22))
@@ -166,6 +190,8 @@ a#ad{position:absolute;inset:0;display:block;overflow:hidden;color:inherit;text-
 .el{position:absolute}
 .bgimg{max-width:none}
 .promo{object-fit:contain}
+.partner{object-fit:contain}
+.pw{filter:brightness(0) invert(1)}
 .logo{object-fit:contain}
 .head{display:flex;align-items:center;line-height:${HEAD_LH};white-space:nowrap}
 .sub{display:flex;align-items:center;line-height:${SUB_LH};white-space:nowrap;opacity:.92;font-weight:${BANNER_FONT.mediumWeight}}
@@ -216,10 +242,15 @@ ${body.join('\n')}
 // ---------- yardımcılar ----------
 
 /** Seçili logonun bu boyutta kullanılan parçaları ve kutuları */
-export function logoParts(c: Campaign, size: BannerSize, dy = 0): { key: LogoPart; rect: Rect }[] {
+/**
+ * @param dy dikey kayma (yayılan yerleşim)
+ * @param shifted partner logoları üst satırdayken marka logosunun sola kaymış kutusu
+ */
+export function logoParts(c: Campaign, size: BannerSize, dy = 0, shifted?: Rect): { key: LogoPart; rect: Rect }[] {
   const logo = getLogo(c.logoId)
   if (!logo || !size.logo) return []
-  const L = { ...size.logo, y: size.logo.y + dy }
+  const base = shifted ?? size.logo
+  const L = { ...base, y: base.y + dy }
   if (size.logoMode === 'icon') return [{ key: 'logoIcon', rect: L }]
   if (size.logoMode === 'full') return [{ key: 'logo', rect: L }]
   // stacked: yazı tam genişlikte altta, ikon kalan yükseklikte üstte
@@ -245,7 +276,8 @@ function escJs(s: string): string {
 }
 
 /** Bir boyutta her ürün görselinin ekranda kapladığı en büyük alan (export'ta yeniden boyutlandırma için) */
-export function maxImageBox(c: Campaign, size: BannerSize): { w: number; h: number } {
+export function maxImageBox(c: Campaign, baseSize: BannerSize): { w: number; h: number } {
+  const size = effectiveSize(c, baseSize)
   const slots = layoutProducts(size, c, settingsFor(c, size))
   const w = Math.max(1, ...slots.map((s) => s.img.w))
   const h = Math.max(1, ...slots.map((s) => s.img.h))

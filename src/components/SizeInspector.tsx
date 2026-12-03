@@ -15,6 +15,8 @@ interface Props {
   hasBackground: boolean
   /** başlık ve alt metnin bu boyuttaki hesaplanmış yerleşimi (kullanılan satır ve boyut) */
   text: TextLayout
+  /** dikey logolu boyutta şu an kullanılan logo düzeni; logo düzeni seçilemiyorsa null */
+  logoUsed: BannerSize['logoMode'] | null
   index: number
   total: number
   onSettings: (patch: Partial<SizeSettings>) => void
@@ -254,6 +256,40 @@ export function SizeInspector(p: Props) {
           ))}
         {!size.sub && <p className="field-hint">Bu boyutta alt metin gösterilmez.</p>}
       </section>
+
+      {p.logoUsed && (
+        <section className="inspector-section">
+          <h3 className="section-title">Logo</h3>
+          <div className="nfield-row">
+            <span className="field-label">Düzen</span>
+            <div className="segmented" role="radiogroup" aria-label="Logo düzeni">
+              {(
+                [
+                  ['auto', 'Otomatik'],
+                  ['stacked', 'Dikey'],
+                  ['full', 'Yatay'],
+                ] as const
+              ).map(([v, t]) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={s.logoLayout === v}
+                  className={s.logoLayout === v ? 'on' : ''}
+                  onClick={() => set({ logoLayout: v })}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          <span className="field-hint">
+            {s.logoLayout === 'auto'
+              ? `Otomatik: yer daralınca (laptoplar küçülmek zorunda kalınca ya da öğeler arası boşluk çok azalınca) yatay logo kullanılır. Şu an ${p.logoUsed === 'stacked' ? 'dikey' : 'yatay'}.`
+              : 'Dikey: ikon üstte, yazı altta. Yatay: ikon ve yazı yan yana.'}
+          </span>
+        </section>
+      )}
 
       <section className="inspector-section">
         <h3 className="section-title">Laptoplar</h3>

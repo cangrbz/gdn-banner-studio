@@ -76,11 +76,18 @@ export function setCurrentProjectId(id: string) {
 }
 
 /** Eksik alanları örnek kampanyadan tamamlar (eski kayıtlar ve dosyalar için) */
-export function normalizeCampaign(raw: Partial<Campaign>): Campaign {
+export function normalizeCampaign(raw: Partial<Campaign> & { promoId?: string }): Campaign {
   const ex = exampleCampaign()
+  // eski kayıtlarda tek rozet vardı (promoId)
+  const { promoId, ...rest } = raw
+  const promoIds = rest.promoIds ?? (promoId !== undefined ? (promoId ? [promoId] : []) : ex.promoIds)
   return {
     ...ex,
-    ...raw,
+    ...rest,
+    promoIds,
+    // partner logoları sonradan eklendi: eski projelerde kapalı başlar
+    partnerIds: rest.partnerIds ?? [],
+    windowsColor: rest.windowsColor ?? 'auto',
     colors: { ...ex.colors, ...raw.colors },
     products: (raw.products ?? ex.products).map((p) => ({ ...p, oldPrice: p.oldPrice ?? '', discount: p.discount ?? '' })),
     sizeSettings: raw.sizeSettings ?? {},

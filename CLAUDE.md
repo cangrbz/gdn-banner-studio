@@ -3,7 +3,7 @@
 Laptop kampanyaları için Google Display Network (GDN) HTML5 banner setlerini
 üreten bir web uygulaması. Kullanıcı 1–3 laptop girer (görsel, model adı,
 fiyat, 0–3 özellik) ve başlık/alt metin/buton yazar; uygulama üç set için canlı önizleme ve çıktı üretir:
-- **GDN** (8 boyut): HTML5 ZIP (Google Ads'e yüklenebilir) + PNG
+- **GDN** (7 boyut): HTML5 ZIP (Google Ads'e yüklenebilir) + PNG
 - **SM** (sosyal medya, 4 boyut): PNG; logo ve buton yok, story'de üst 250 / alt 384 px (%20) boş
 - **PMAX** (Performance Max, 4 boyut): PNG; logo ve buton var
 Önizleme üstündeki sekmelerle set seçilir; "Hepsini indir" tüm setleri tek ZIP'te verir:
@@ -31,7 +31,8 @@ src/
     sizes.ts               Tüm boyutların yerleşimi (piksel). GDN elle; SM/PMAX oranlarına göre şablonla
                            (verticalSize / horizontalSize). Yerleşim değişiklikleri BURADA.
     logos.ts               Seçilebilir logolar (tam / ikon / yazı parçaları), SVG'ler src/assets/logos/
-    promos.ts              Seçilebilir kampanya rozetleri (tek ürünlü banner), görseller src/assets/badges/
+    promos.ts              Kampanya rozetleri (en fazla 3, sabit sırada; tek ürünlü banner), görseller src/assets/badges/
+    partners.ts            Partner logoları (Intel rozetleri, Windows 11), sabit sıra, Windows rengi
     pricing.ts             Fiyatı sayıya çevirme, indirim oranı ve etiket metni
     text.ts                Başlık/alt metin: satırlara bölme, yazı boyutu, ölçüm, banner fontu
     layout.ts              Ürün alanı hesabı: laptop, fiyat etiketi ve özellik konumları
@@ -65,13 +66,15 @@ laptoplar → çerçeveli buton.
 - **Dikey yayılma** (`spread`, SM/PMAX'in kare ve dikey boyutları): 2–3 üründe de `stackPlan`
   logo, metin, ürün bloğu ve butonu yüksekliğe eşit boşluklarla dağıtır; logo/buton yoksa
   o uçta yarım boşluk kalır (blok ortalanır).
+- **SM 1200×628** (`wideTopSize`, logo ve buton yok): başlık + alt metin üstte ortalı, ürünler altta
+  tüm genişliğe aralıklı yayılır (spread), partner logoları sağ altta.
 - **row** dizilim (kare ve yatay boyutlar): laptoplar yan yana, ortadaki önde ve büyük,
   yanlar arkada ve üst üste biner. 1. ve 3. laptopun fiyat etiketi ortadakinden küçüktür.
 - **col** dizilim (kule: 160×600, 300×1050): laptoplar alt alta ve yatayda ortalı.
 - **Tek ürün** (`single`, sizes.ts): `side` → laptop solda, sağ sütunda büyük fiyat etiketi
   (sütuna sığacak ölçekte) ve altında kampanya rozeti (kare ve yatay boyutlar); `stack` →
-  fiyat laptopun üstünde, rozet ürünün altında (dikey boyutlar). `promoBeside` (728×90) → rozet
-  laptopun hemen yanında, fiyat en sağda. `stack`'te `stackPlan`
+  fiyat laptopun üstünde, rozet ürünün altında (dikey boyutlar). `promoBeside` → rozet
+  laptopun hemen yanında, fiyat en sağda (şu an hiçbir boyut kullanmıyor; 728×90 kaldırıldı). `stack`'te `stackPlan`
   logo, metin, ürün, rozet ve butonu tüm yüksekliğe eşit boşluklarla yayar (sığmazsa laptop küçülür). `promoH: 0` → rozet yok.
   `single.defaults` tek üründe varsayılan ayarların üstüne yazılır.
 - Her iki dizilimde fiyat etiketi laptopun üstünde ortalı, `tagDrop` kadar laptopa biner.
@@ -127,9 +130,25 @@ Kurallar değişebilir; Google Ads yardım sayfasından güncelliğini doğrula.
 - Logo serbest yükleme değil, listeden seçilir. Yeni logo: `src/assets/logos/` altına
   `<ad>.svg`, `<ad>-icon.svg`, `<ad>-word.svg` (ikon/yazı parçalarının viewBox'ı sadece o
   parçayı kapsar, tekrar eden şekiller temizlenmiş) koy ve `logos.ts`'e ekle.
-  Boyutun `logoMode`'u: `full` (yatay), `icon` (dar boyutlar), `stacked` (dikey, ikon üstte yazı altta).
-- Kampanya rozeti de listeden seçilir. Yeni rozet: görseli `src/assets/badges/` altına koy
-  (şeffaf, kenarlarına kadar kırpılmış) ve `promos.ts`'e `aspect` ile ekle.
+  Boyutun `logoMode`'u: `full` (yatay, varsayılan), `icon` (sadece 320×50), `stacked` (dikey, ikon üstte yazı altta:
+  160×600, 300×600, 300×1050, PMAX 1080×1920). `stacked` boyutlarda panelden logo düzeni seçilir
+  (`logoLayout`: Otomatik / Dikey / Yatay); otomatikte laptoplar yüksekliğe sığmayıp küçülecekse yatay
+  logoya geçilir (`effectiveSize`, layout.ts — banner'ı çizen/ölçen her yer boyutu buradan alır).
+- Partner logoları (`partnerIds`) de açılıp kapatılır; sıra `PARTNERS`'taki gibidir (önce Intel,
+  sonra Windows). Intel rozeti her yerde buton yüksekliğinde (SM'de PMAX'in buton yüksekliği).
+  Yerleri boyutun `partners` alanında: `header` (marka logosu sola kayar, logolar
+  sağda; şu an kullanılmıyor), `above-cta` (160×600, 300×600, 300×1050, PMAX 1080×1920; tek üründe rozetlerin altında, butonun üstünde), `beside-cta` (970×250), `cta-row` (300×250, 336×280, PMAX 960×1200, 1080×1080, 1200×628: buton sol alta,
+  logolar sağ alta), `corner` (SM, sağ alt;
+  dikey yayılmada altta yer ayrılır). Yer tanımlı değilse (320×50) gösterilmez.
+  Windows tek başına açıkken `soloScale` ile biraz büyür; boyutun `partners.soloK` çarpanı bunu ayarlar
+  (GDN'de 970×250 hariç 0,85 → biraz küçük).
+  Windows logosu `recolor`: koyu zeminde CSS filtresiyle beyaz (`windowsColor` auto/white/blue).
+  Yeni logo: `src/assets/partners/` altına koy, `partners.ts`'e sıraya ve `scale` ile ekle.
+- Kampanya rozetleri (`promoIds`) açılıp kapatılır; açık olanlar her zaman `PROMOS` sırasıyla
+  (4 Yıl Garanti → Ömür Boyu Bakım → Tam Sistem Garantisi) yan yana tek grup olarak yerleşir;
+  grup sığmazsa küçülür. Her rozetin `scale` değeri optik dengeyi ayarlar (aynı yükseklikte iri
+  görünen rozet küçültülür, dikeyde ortalanır). Yeni rozet: görseli `src/assets/badges/` altına koy (şeffaf, kırpılmış)
+  ve `promos.ts`'e istenen sıraya `aspect` ile ekle. Görseller gömülmez, ayrı dosya olarak sunulur.
 - Yerleşim değerleri piksel; koordinatlar banner'ın sol üst köşesinden.
 - Kullanıcıya görünen tüm metinler Türkçe.
 - Banner HTML'ine harici kütüphane ekleme (dosya boyutu ve GDN uyumluluğu).
@@ -137,6 +156,5 @@ Kurallar değişebilir; Google Ads yardım sayfasından güncelliğini doğrula.
 ## Yol haritası (sıradaki iterasyonlar için fikirler)
 - Gerçek tasarım şablonu: kurumsal background, logo ve font ile yerleşimleri birebir uydurma
 - Boyut başına farklı arka plan görseli
-- Fiyat için "eski fiyat / indirim" alanı, rozet (ör. "Yeni", "%15 indirim")
 - Animasyon ön ayarları (kayma, zoom, fade) ve süre ayarı
 - İsteğe bağlı: Electron/Tauri ile masaüstü paketleme

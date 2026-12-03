@@ -1,13 +1,15 @@
 import { toBlob } from 'html-to-image'
 import type { BannerSize, Campaign } from '../types'
 import { BANNER_FONT, renderBanner, type AssetKey } from '../banner/renderBanner'
-import { getPromo } from '../banner/promos'
+import { activePromos } from '../banner/promos'
+import { activePartners } from '../banner/partners'
 import { logoSrc, productSrc } from './buildZip'
 
 /** Görsel anahtarlarını data URL'lere çevirir (önizleme ve PNG çıktısı) */
 export const dataResolver = (c: Campaign) => (k: AssetKey) => {
   if (k === 'bg') return c.background
-  if (k === 'promo') return getPromo(c.promoId)?.src ?? null
+  if (k.startsWith('promo')) return activePromos(c.promoIds)[Number(k.slice(5))]?.src ?? null
+  if (k.startsWith('partner')) return activePartners(c.partnerIds)[Number(k.slice(7))]?.src ?? null
   if (k === 'logo' || k === 'logoIcon' || k === 'logoWord') return logoSrc(c, k)
   return productSrc(c, Number(k.slice(1)))
 }
