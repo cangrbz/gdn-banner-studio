@@ -61,6 +61,13 @@ export const DISCOUNT_PCT_SCALE = 0.72
 export const tagHeight = (f: { badge: number; price: number }, withOld = false) =>
   f.badge * MODEL_SCALE * 1.45 + f.price * 1.4 + (withOld ? f.price * OLD_PRICE_SCALE * 1.05 : 0)
 
+/** Bu kampanyada ve boyutta fiyat etiketi gösteriliyor mu (kampanya tagMode + boyut ayarı) */
+export const tagsVisible = (c: Campaign, s: SizeSettings) => s.showTags && (c.tagMode ?? 'full') !== 'none'
+
+/** Etiket yüksekliği kampanyanın etiket türüne göre: sadece modelde yalnız model rozeti */
+export const campaignTagHeight = (c: Campaign, f: { badge: number; price: number }) =>
+  c.tagMode === 'model' ? f.badge * MODEL_SCALE * 1.45 : tagHeight(f, anyOldPrice(c.products))
+
 export const featureLines = (c: Campaign) =>
   Math.max(0, ...c.products.map((p) => p.features.filter((f) => f.trim()).slice(0, 3).length))
 
@@ -98,7 +105,7 @@ export function layoutProducts(size: BannerSize, c: Campaign, s: SizeSettings): 
   const a = productsArea(size, c, s)
   const n = Math.min(3, c.products.length)
   if (!n) return []
-  const tagH = s.showTags ? tagHeight(L.fonts, anyOldPrice(c.products)) : 0
+  const tagH = tagsVisible(c, s) ? campaignTagHeight(c, L.fonts) : 0
   const lines = s.showFeatures ? featureLines(c) : 0
   const featH = lines ? lines * L.fonts.feature * 1.3 + 4 : 0
   const gap = L.gap + s.gap
@@ -106,7 +113,7 @@ export function layoutProducts(size: BannerSize, c: Campaign, s: SizeSettings): 
   // etiket laptopun üstünde ortalanır; tagDrop kadar laptopun üzerine biner
   const tagAbove = Math.max(0, tagH - L.tagDrop - s.tagOffset)
   const tagAt = (img: Rect) =>
-    s.showTags ? { x: img.x + img.w / 2, y: img.y + L.tagDrop + s.tagOffset } : null
+    tagH ? { x: img.x + img.w / 2, y: img.y + L.tagDrop + s.tagOffset } : null
 
   if (n === 1 && size.single) return [layoutSingle(size, c, s, a, size.single, tagH, featH)]
 
@@ -229,7 +236,7 @@ export function stackPlan(c: Campaign, size: BannerSize, s: SizeSettings): Stack
   const last = text.sub ?? text.head
   const textH = text.head && last ? last.y + last.h - text.head.y : 0
   const tagScale = singleStack ? S!.tagScale : 1
-  const tagH = s.showTags ? tagHeight(L.fonts, anyOldPrice(c.products)) * tagScale : 0
+  const tagH = tagsVisible(c, s) ? campaignTagHeight(c, L.fonts) * tagScale : 0
   const tagAbove = Math.max(0, tagH - L.tagDrop * tagScale - s.tagOffset)
   const lines = s.showFeatures ? featureLines(c) : 0
   const featBlock = lines ? lines * L.fonts.feature * 1.3 + 4 + 3 : 0
@@ -292,7 +299,7 @@ function productsSqueezed(c: Campaign, size: BannerSize, s: SizeSettings): boole
   if (n < 2) return false
   const L = size.products
   const a = productsArea(size, c, s)
-  const tagH = s.showTags ? tagHeight(L.fonts, anyOldPrice(c.products)) : 0
+  const tagH = tagsVisible(c, s) ? campaignTagHeight(c, L.fonts) : 0
   const tagAbove = Math.max(0, tagH - L.tagDrop - s.tagOffset)
   const lines = s.showFeatures ? featureLines(c) : 0
   const featH = lines ? lines * L.fonts.feature * 1.3 + 4 : 0
@@ -470,7 +477,7 @@ function layoutSingle(size: BannerSize, c: Campaign, s: SizeSettings, a: Rect, S
       index: 0,
       img,
       z: 1,
-      tag: s.showTags ? { x: cx, y: img.y + drop + s.tagOffset } : null,
+      tag: tagH0 ? { x: cx, y: img.y + drop + s.tagOffset } : null,
       tagScale: S.tagScale,
       features: featH ? { x: img.x, y: img.y + h + 3, w, h: featH } : null,
       promo: box && plan.promoY !== null ? { x: cx - box.w / 2, y: plan.promoY, w: box.w, h: box.h } : null,
@@ -494,22 +501,29 @@ function layoutSingle(size: BannerSize, c: Campaign, s: SizeSettings, a: Rect, S
       index: 0,
       img,
       z: 1,
-      tag: s.showTags ? { x: cx, y: img.y + drop + s.tagOffset } : null,
+      tag: tagH0 ? { x: cx, y: img.y + drop + s.tagOffset } : null,
       tagScale: S.tagScale,
       features: featH ? { x: img.x, y: img.y + h + 3, w, h: featH } : null,
       promo: null,
     }
   }
 
-  // side: laptop solda; fiyat ya da rozet yoksa laptop alanın ortasına geçer
+  // side: laptop solda, sağ sütunda fiyat etiketi ve altında rozetler. Sadece model adı varsa
+  // etiket laptopun üstüne çıkar, sağ sütunda yalnız rozetler kalır (dikeyde ortalı).
+  // Sağ sütunda bir şey yoksa laptop alanın ortasına geçer.
+  const modelAbove = c.tagMode === 'model' && !!tagH0
+  const aboveScale = Math.min(S.tagScale, 1.3)
+  const aboveDrop = L.tagDrop * aboveScale
+  const aboveH = modelAbove ? Math.max(0, tagH0 * aboveScale - aboveDrop - s.tagOffset) : 0
+  tagH0 = modelAbove ? 0 : tagH0
   const hasInfo = !!tagH0 || !!promo
   const colW = hasInfo ? a.w * (S.imgFrac ?? 0.5) : a.w
-  const w0 = Math.min(colW, (a.h - featBlock) / LAPTOP_RATIO)
+  const w0 = Math.min(colW, (a.h - featBlock - aboveH) / LAPTOP_RATIO)
   const w = w0 * user
   const h = w * LAPTOP_RATIO
   // laptop büyütülünce sağ kenarı sabit kalır, sola (başlığa doğru) büyür; fiyat ve rozetlere binmez.
   // Solda başlık sütunu varsa (yatay boyutlar) onun sağ kenarını geçmez.
-  const y = a.y + (a.h - h - featBlock) / 2
+  const y = a.y + (a.h - aboveH - w0 * LAPTOP_RATIO - featBlock) / 2 + aboveH + (w0 - w) * LAPTOP_RATIO
   const hd = size.headline
   const besideText = hd.x + hd.w <= a.x + 4 && hd.y < y + h
   const minX = besideText ? hd.x + hd.w + SINGLE_GAP * 2 : Math.min(4, a.x + (colW - w) / 2)
@@ -529,7 +543,10 @@ function layoutSingle(size: BannerSize, c: Campaign, s: SizeSettings, a: Rect, S
 
   // sağ sütun: fiyat etiketi (sütuna sığacak ölçekte) ve altında rozet
   const ix = besideW ? besideX + besideW + SINGLE_GAP : a.x + colW + SINGLE_GAP
-  const iw = a.x + a.w - ix
+  // sağ kenarda nefes payı: fiyat ve rozetler banner kenarına dayanmasın, sağ kenarları
+  // banner'ın kenar payında (başlık / partner logolarıyla aynı hizada) biter
+  const rightPad = Math.max(SINGLE_GAP, a.x + a.w - (size.width - size.headline.x))
+  const iw = a.x + a.w - ix - rightPad
   const p0 = c.products[0]
   const price = p0?.price ?? ''
   const modelW = (textW((p0?.name ?? '').toUpperCase()) + 1.8) * L.fonts.badge * MODEL_SCALE + 0.75 * L.fonts.price
@@ -553,8 +570,12 @@ function layoutSingle(size: BannerSize, c: Campaign, s: SizeSettings, a: Rect, S
     index: 0,
     img,
     z: 1,
-    tag: tagH0 ? { x: ix + iw / 2, y: top + tagH + s.tagOffset } : null,
-    tagScale,
+    tag: modelAbove
+      ? { x: img.x + img.w / 2, y: img.y + aboveDrop + s.tagOffset }
+      : tagH0
+        ? { x: ix + iw / 2, y: top + tagH + s.tagOffset }
+        : null,
+    tagScale: modelAbove ? aboveScale : tagScale,
     features: featH ? { x: img.x, y: img.y + h + 3, w, h: featH } : null,
     promo: besideW
       ? { x: besideX, y: a.y + (a.h - besideH) / 2, w: besideW, h: besideH }

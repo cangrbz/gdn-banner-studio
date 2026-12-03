@@ -309,7 +309,7 @@ function verticalSize(o: PngSizeOptions): BannerSize {
     // logo yoksa (SM) sağ alt köşede (story'de güvenli alanın içinde)
     partners: o.logo
       ? o.height / W >= 1.7
-        ? { mode: 'above-cta', h: r(W * 0.09) }
+        ? { mode: 'above-cta', h: r(o.height * 0.08) } // 300×600'deki gibi: Intel banner yüksekliğinin %8'i
         : { mode: 'cta-row', h: r(W * 0.085) }
       : { mode: 'corner', h: r(W * 0.085), right: m, bottom: (o.safeBottom ?? 0) + m }, // PMAX'teki buton yüksekliği
     single: portrait
@@ -324,7 +324,7 @@ function horizontalSize(o: PngSizeOptions): BannerSize {
   const W = o.width
   const H = o.height
   const m = r(H * 0.08)
-  const colW = r(W * 0.38)
+  const colW = r(W * 0.43)
   let y = m
   let logo: BannerSize['logo'] = null
   if (o.logo) {
@@ -352,9 +352,11 @@ function horizontalSize(o: PngSizeOptions): BannerSize {
     headline: { x: m, y, w: colW - m, h: headH, font: r(H * 0.11), align: 'left' },
     sub: { x: m, y: y + headH + subGap, w: colW - m, h: subH, font: subFont, align: 'left', gap: subGap },
     textFlow: false,
+    // başlık + alt metin, logo ile buton arasında dikey ortalı (alt metin yoksa başlık tek başına)
+    textCenter: true,
     products: {
-      // ürünler başlık sütununa biraz yakın (büyütülen laptop sağdaki fiyat/rozetlere değmesin)
-      area: { x: r(W * 0.4), y: r(m * 0.6), w: r(W * 0.6 - m * 0.6), h: r(H - m * 1.2) },
+      // ürünler başlık sütununa yakın (büyütülen laptop sağdaki fiyat/rozetlere değmesin)
+      area: { x: r(W * 0.44), y: r(m * 0.6), w: r(W * 0.56 - m * 0.6), h: r(H - m * 1.2) },
       arrange: 'row',
       laptopW: r(W * 0.25),
       sideScale: 0.78,

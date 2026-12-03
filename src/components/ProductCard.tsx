@@ -1,4 +1,4 @@
-import type { Product } from '../types'
+import type { Campaign, Product } from '../types'
 import { MAX_FEATURES } from '../types'
 import { ImageField } from './ImageField'
 import { discountPercent } from '../banner/pricing'
@@ -6,6 +6,8 @@ import { discountPercent } from '../banner/pricing'
 interface Props {
   index: number
   product: Product
+  /** kampanyanın fiyat etiketi türü; fiyat alanları sadece 'full'da gösterilir */
+  tagMode: Campaign['tagMode']
   canRemove: boolean
   canMoveUp: boolean
   canMoveDown: boolean
@@ -14,7 +16,7 @@ interface Props {
   onMove: (dir: -1 | 1) => void
 }
 
-export function ProductCard({ index, product: p, canRemove, canMoveUp, canMoveDown, onChange, onRemove, onMove }: Props) {
+export function ProductCard({ index, product: p, tagMode, canRemove, canMoveUp, canMoveDown, onChange, onRemove, onMove }: Props) {
   const set = <K extends keyof Product>(k: K, v: Product[K]) => onChange({ ...p, [k]: v })
   const fid = (k: string) => `${p.id}-${k}`
   const autoDiscount = discountPercent({ ...p, discount: '' })
@@ -45,30 +47,36 @@ export function ProductCard({ index, product: p, canRemove, canMoveUp, canMoveDo
           <label className="field-label" htmlFor={fid('name')}>Model adı (rozet)</label>
           <input id={fid('name')} value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="ör. Zenith G6 V3.5" />
         </div>
-        <div className="field">
-          <label className="field-label" htmlFor={fid('price')}>Fiyat</label>
-          <input id={fid('price')} value={p.price} onChange={(e) => set('price', e.target.value)} placeholder="54.999 TL" className="num" />
-        </div>
+        {tagMode === 'full' && (
+          <div className="field">
+            <label className="field-label" htmlFor={fid('price')}>Fiyat</label>
+            <input id={fid('price')} value={p.price} onChange={(e) => set('price', e.target.value)} placeholder="54.999 TL" className="num" />
+          </div>
+        )}
       </div>
 
-      <div className="grid2">
-        <div className="field">
-          <label className="field-label" htmlFor={fid('oldPrice')}>Eski fiyat</label>
-          <input id={fid('oldPrice')} value={p.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="64.999 TL" className="num" />
-        </div>
-        <div className="field">
-          <label className="field-label" htmlFor={fid('discount')}>İndirim (%)</label>
-          <input
-            id={fid('discount')}
-            inputMode="numeric"
-            value={p.discount}
-            onChange={(e) => set('discount', e.target.value)}
-            placeholder={autoDiscount ? `Otomatik (${autoDiscount})` : 'Otomatik'}
-            className="num"
-          />
-        </div>
-      </div>
-      <span className="field-hint">Eski fiyat banner'da üstü çizili görünür. İndirim boş bırakılırsa eski ve yeni fiyattan hesaplanır.</span>
+      {tagMode === 'full' && (
+        <>
+          <div className="grid2">
+            <div className="field">
+              <label className="field-label" htmlFor={fid('oldPrice')}>Eski fiyat</label>
+              <input id={fid('oldPrice')} value={p.oldPrice} onChange={(e) => set('oldPrice', e.target.value)} placeholder="64.999 TL" className="num" />
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor={fid('discount')}>İndirim (%)</label>
+              <input
+                id={fid('discount')}
+                inputMode="numeric"
+                value={p.discount}
+                onChange={(e) => set('discount', e.target.value)}
+                placeholder={autoDiscount ? `Otomatik (${autoDiscount})` : 'Otomatik'}
+                className="num"
+              />
+            </div>
+          </div>
+          <span className="field-hint">Eski fiyat banner'da üstü çizili görünür. İndirim boş bırakılırsa eski ve yeni fiyattan hesaplanır.</span>
+        </>
+      )}
 
       <div className="field">
         <span className="field-label">

@@ -62,7 +62,7 @@ laptoplar → çerçeveli buton.
   boyutu elle verilebilir; sığmazsa küçülür, `headline.x/w` dışına taşmaz.
 - **Akışlı boyutlar** (`textFlow`, dikey ve kare): başlık yüksekliği metne göre değişir,
   alt metin `sub.gap` kadar altına gelir, ürün alanı metin bloğundan `textGap` kadar
-  aşağıda başlar (alt kenarı sabit). Yatay boyutlarda metin kendi kutusunda dikey ortalanır.
+  aşağıda başlar (alt kenarı sabit). Yatay boyutlarda metin kendi kutusunda dikey ortalanır; PMAX 1200×628'de (`textCenter`) başlık + alt metin bloğu logo ile buton arasında birlikte ortalanır (alt metin yoksa başlık tek başına).
 - **Dikey yayılma** (`spread`, SM/PMAX'in kare ve dikey boyutları): 2–3 üründe de `stackPlan`
   logo, metin, ürün bloğu ve butonu yüksekliğe eşit boşluklarla dağıtır; logo/buton yoksa
   o uçta yarım boşluk kalır (blok ortalanır).
@@ -82,6 +82,10 @@ laptoplar → çerçeveli buton.
   logolarına binmez); `effectiveSize` uygular. `side`'da laptop büyütülünce sağ kenarı sabit kalır, sola
   (başlığa doğru) büyür; soldaki başlık sütununu geçmez.
 - Her iki dizilimde fiyat etiketi laptopun üstünde ortalı, `tagDrop` kadar laptopa biner.
+- **Etiket türü** (`tagMode`, kampanya): `full` model + fiyat, `model` sadece model adı, `none` etiket yok
+  (`tagsVisible`, `campaignTagHeight`, layout.ts). Sadece modelde etiket her zaman laptopun üstündedir —
+  tek üründe `side` yerleşimde bile; sağ sütunda yalnız rozetler kalır ve dikeyde ortalanır. Etiketsizde de
+  rozetler sağ sütunda ortalanır. Editörde fiyat alanları sadece `full`da görünür.
 - Fiyat etiketi: üstte mor model rozeti (`MODEL_SCALE` ile büyütülmüş); altında yeşil kutuda
   üstü çizili eski fiyat ve yeni fiyat (alt alta), hemen yanında aynı yükseklikte pembe indirim
   kutusu (büyük "%17", altında küçük "İNDİRİM"). İndirim elle girilmezse eski/yeni fiyattan

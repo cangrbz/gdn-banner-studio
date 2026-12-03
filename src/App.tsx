@@ -527,11 +527,44 @@ export default function App() {
               <h2 className="section-title">Ürünler</h2>
               <span className="pill num">{c.products.length} / {MAX_PRODUCTS}</span>
             </div>
+            <div className="field">
+              <div className="nfield-row">
+                <span className="field-label">Fiyat etiketi</span>
+                <div className="segmented" role="radiogroup" aria-label="Fiyat etiketi">
+                  {(
+                    [
+                      ['full', 'Fiyatlı'],
+                      ['model', 'Sadece model'],
+                      ['none', 'Yok'],
+                    ] as const
+                  ).map(([v, t]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="radio"
+                      aria-checked={(c.tagMode ?? 'full') === v}
+                      className={(c.tagMode ?? 'full') === v ? 'on' : ''}
+                      onClick={() => set('tagMode', v)}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <span className="field-hint">
+                {c.tagMode === 'model'
+                  ? 'Sadece model adı yazılır ve her zaman laptopun üstünde durur; tek üründe rozetler sağda ortalanır.'
+                  : c.tagMode === 'none'
+                    ? 'Etiket gösterilmez; tek üründe rozetler laptopun yanında ortalanır.'
+                    : 'Model adı, fiyat ve indirim. Boyut başına banner ayarlarından da kapatılabilir.'}
+              </span>
+            </div>
             {c.products.map((p, i) => (
               <ProductCard
                 key={p.id}
                 index={i}
                 product={p}
+                tagMode={c.tagMode ?? 'full'}
                 canRemove={c.products.length > 1}
                 canMoveUp={i > 0}
                 canMoveDown={i < c.products.length - 1}

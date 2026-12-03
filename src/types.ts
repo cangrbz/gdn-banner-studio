@@ -90,6 +90,11 @@ export interface Campaign {
   partnerIds: string[]
   /** Windows 11 logosunun rengi: otomatikte koyu zeminde beyaz, açık zeminde mavi */
   windowsColor: 'auto' | 'white' | 'blue'
+  /**
+   * Fiyat etiketi: 'full' model + fiyat; 'model' sadece model adı (her zaman laptopun üstünde);
+   * 'none' etiket yok
+   */
+  tagMode: 'full' | 'model' | 'none'
   colors: Colors
   products: Product[]
   /** boyut id → ayar; olmayan alanlar boyutun varsayılanından gelir */
@@ -204,7 +209,7 @@ export interface BannerSize {
   textGap?: number
   /** true → 2–3 üründe de logo, metin, ürünler ve buton yüksekliğe eşit boşluklarla yayılır (layout.stackPlan) */
   spread?: boolean
-  /** true → başlık + alt metin bloğu gerçek yüksekliğiyle banner'ın dikey ortasına yerleşir (logo/buton olmayan yatay boyutlar) */
+  /** true → başlık + alt metin bloğu gerçek yüksekliğiyle metin bandında (başlık kutusu üstü → alt metin kutusu altı) dikey ortalanır */
   textCenter?: boolean
   products: ProductsLayout
   /** null → bu boyutta buton yok */

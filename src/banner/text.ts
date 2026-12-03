@@ -239,11 +239,13 @@ export function layoutText(c: Campaign, size: BannerSize, s: SizeSettings, dy = 
     }
   }
 
-  // başlık + alt metin bloğu gerçek yüksekliğiyle dikeyde ortalanır
+  // başlık + alt metin bloğu gerçek yüksekliğiyle metin bandında (başlık kutusunun üstünden
+  // alt metin kutusunun altına) dikeyde ortalanır; alt metin yoksa başlık tek başına ortalanır
   if (size.textCenter && head) {
     const subGap = sub && sb ? sb.gap : 0
     const total = head.text.height + (sub ? subGap + sub.text.height : 0)
-    head.y = (size.height - total) / 2 + dy
+    const bandBottom = sb ? sb.y + sb.h : hb.y + hb.h
+    head.y = hb.y + (bandBottom - hb.y - total) / 2 + dy
     head.h = head.text.height
     if (sub) {
       sub.y = head.y + head.h + subGap

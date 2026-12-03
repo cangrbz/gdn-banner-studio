@@ -26,6 +26,7 @@ export const exampleCampaign = (): Campaign => ({
   promoIds: ['garanti-4-yil', 'omur-boyu-bakim', 'tam-sistem-garantisi'],
   partnerIds: ['intel-core-7', 'windows-11'],
   windowsColor: 'auto',
+  tagMode: 'full',
   colors: {
     bg: '#000000',
     bg2: '#0f4d12',

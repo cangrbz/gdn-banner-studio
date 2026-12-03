@@ -134,17 +134,19 @@ export function renderBanner(c: Campaign, baseSize: BannerSize, resolve: Resolve
   // Fiyat etiketleri (laptopların üzerinde)
   slots.forEach((sl, k) => {
     const p = products[sl.index]
-    if (!sl.tag || !p || (!p.name && !p.price)) return
+    if (!sl.tag || !p || (!p.name && (!p.price || c.tagMode === 'model'))) return
     const t = sl.tag
     const rowFont = r(P.fonts.badge * MODEL_SCALE * sl.tagScale)
     const pct = discountPercent(p)
     const old = p.oldPrice?.trim()
+    // fiyat satırı yoksa model rozeti tek başına: iki kenarı da eğik (mağaza etiketi gibi)
+    const solo = c.tagMode === 'model' || (!p.price && !pct)
     body.push(
       `<div class="el tagpos" style="left:${r(t.x)}px;top:${r(t.y)}px;transform:translate(-50%,-100%);z-index:${30 + sl.z}">` +
         `<div class="tag" style="font-size:${r(P.fonts.price * sl.tagScale)}px;transform-origin:50% 100%;${enter('pop', TIMING.tag + k * TIMING.tagStep)}">` +
-        (p.name ? `<span class="tagrow" style="font-size:${rowFont}px"><span class="badge">${esc(p.name.toUpperCase())}</span></span>` : '') +
+        (p.name ? `<span class="tagrow${solo ? ' solo' : ''}" style="font-size:${rowFont}px"><span class="badge">${esc(p.name.toUpperCase())}</span></span>` : '') +
         // yeşil kutu: üstte çizili eski fiyat, altta yeni fiyat; yanında pembe indirim kutusu
-        (p.price || pct
+        (c.tagMode !== 'model' && (p.price || pct)
           ? `<span class="pricerow">` +
             (p.price
               ? `<span class="price${pct ? ' with-disc' : ''}">` +
@@ -203,6 +205,8 @@ a#ad{position:absolute;inset:0;display:block;overflow:hidden;color:inherit;text-
 .tagrow{position:relative;z-index:1;display:flex;margin-left:1.3em;margin-bottom:-1px}
 .badge{padding:.32em 1.1em .26em .7em;font-weight:700;line-height:1;white-space:nowrap;letter-spacing:.02em;
   background:${col.badgeBg};color:${col.badgeText};clip-path:polygon(0 0,calc(100% - .8em) 0,100% 100%,0 100%)}
+.tagrow.solo{margin-left:0;margin-bottom:0}
+.solo .badge{padding-left:1.1em;clip-path:polygon(.8em 0,calc(100% - .8em) 0,100% 100%,0 100%)}
 .pricerow{display:flex;align-items:stretch}
 .price{display:flex;flex-direction:column;justify-content:center;padding:.13em .34em .11em;background:${col.priceBg};color:${col.priceText};
   font-weight:700;line-height:1.15;white-space:nowrap;clip-path:polygon(0 0,calc(100% - .32em) 0,100% .32em,100% 100%,.32em 100%,0 calc(100% - .32em))}
