@@ -77,6 +77,10 @@ laptoplar → çerçeveli buton.
   laptopun hemen yanında, fiyat en sağda (şu an hiçbir boyut kullanmıyor; 728×90 kaldırıldı). `stack`'te `stackPlan`
   logo, metin, ürün, rozet ve butonu tüm yüksekliğe eşit boşluklarla yayar (sığmazsa laptop küçülür). `promoH: 0` → rozet yok.
   `single.defaults` tek üründe varsayılan ayarların üstüne yazılır.
+  `single.noPromoStack` (SM 1080×1080, PMAX 1200×628): kampanya rozeti açık değilse `side` yerine fiyat
+  laptopun üstünde ortalı — karede `stack` (banner'a yayılır), yatayda `over` (ürün alanında, partner
+  logolarına binmez); `effectiveSize` uygular. `side`'da laptop büyütülünce sağ kenarı sabit kalır, sola
+  (başlığa doğru) büyür; soldaki başlık sütununu geçmez.
 - Her iki dizilimde fiyat etiketi laptopun üstünde ortalı, `tagDrop` kadar laptopa biner.
 - Fiyat etiketi: üstte mor model rozeti (`MODEL_SCALE` ile büyütülmüş); altında yeşil kutuda
   üstü çizili eski fiyat ve yeni fiyat (alt alta), hemen yanında aynı yükseklikte pembe indirim
@@ -131,7 +135,8 @@ Kurallar değişebilir; Google Ads yardım sayfasından güncelliğini doğrula.
   `<ad>.svg`, `<ad>-icon.svg`, `<ad>-word.svg` (ikon/yazı parçalarının viewBox'ı sadece o
   parçayı kapsar, tekrar eden şekiller temizlenmiş) koy ve `logos.ts`'e ekle.
   Boyutun `logoMode`'u: `full` (yatay, varsayılan), `icon` (sadece 320×50), `stacked` (dikey, ikon üstte yazı altta:
-  160×600, 300×600, 300×1050, PMAX 1080×1920). `stacked` boyutlarda panelden logo düzeni seçilir
+  160×600, 300×600, 300×1050, PMAX 1080×1920; oranlar sabit — ikon yazı genişliğinin %45'i, aradaki boşluk
+  yazı yüksekliğinin %34'ü (`STACKED_ICON_W`, `STACKED_GAP`, renderBanner.ts) — grup kutuya sığdırılıp ortalanır). `stacked` boyutlarda panelden logo düzeni seçilir
   (`logoLayout`: Otomatik / Dikey / Yatay); otomatikte laptoplar yüksekliğe sığmayıp küçülecekse yatay
   logoya geçilir (`effectiveSize`, layout.ts — banner'ı çizen/ölçen her yer boyutu buradan alır).
 - Partner logoları (`partnerIds`) de açılıp kapatılır; sıra `PARTNERS`'taki gibidir (önce Intel,

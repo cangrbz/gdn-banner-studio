@@ -113,7 +113,8 @@ const GDN: BannerSize[] = [
       tagDrop: 6,
       fonts: { badge: 5.5, price: 12.5, feature: 8.5 },
     },
-    cta: { x: 16, y: 544, w: 128, h: 40, font: 11 },
+    // yazı kutuyu dolduracak boyutta (dar banner'da geniş buton + küçük yazı boş görünüyordu)
+    cta: { x: 16, y: 546, w: 128, h: 38, font: 13 },
     partners: { mode: 'above-cta', h: 40, soloK: GDN_SOLO_WIN },
     single: { mode: 'stack', laptopW: 140, tagScale: 1.3, promoH: 92 },
     defaults: ROW_TAGS,
@@ -125,13 +126,13 @@ const GDN: BannerSize[] = [
     height: 600,
     label: 'Half Page',
     // kenar payı 20
-    logo: { x: 87, y: 20, w: 126, h: 78 },
+    logo: { x: 87, y: 20, w: 126, h: 71 },
     logoMode: 'stacked',
-    headline: { x: 14, y: 114, w: 272, h: 110, font: 40, align: 'center' },
-    sub: { x: 14, y: 194, w: 272, h: 38, font: 14, align: 'center', gap: 8 },
+    headline: { x: 14, y: 107, w: 272, h: 110, font: 40, align: 'center' },
+    sub: { x: 14, y: 187, w: 272, h: 38, font: 14, align: 'center', gap: 8 },
     textFlow: true,
     products: {
-      area: { x: 4, y: 217, w: 292, h: 309 },
+      area: { x: 4, y: 210, w: 292, h: 316 },
       arrange: 'row',
       laptopW: 150,
       sideScale: 0.75,
@@ -151,14 +152,16 @@ const GDN: BannerSize[] = [
     height: 1050,
     label: 'Portrait',
     // kenar payı 26
-    logo: { x: 85, y: 26, w: 130, h: 90 },
+    // dikey logo kurumsal oranında (ikon yazının ~%45'i genişlikte); yükseklik banner'ın ~%9,5'i
+    // (160×600 ve 300×600 ile aynı ağırlıkta)
+    logo: { x: 61, y: 26, w: 178, h: 100 },
     logoMode: 'stacked',
-    headline: { x: 14, y: 134, w: 272, h: 150, font: 44, align: 'center' },
-    sub: { x: 14, y: 222, w: 272, h: 40, font: 15, align: 'center', gap: 10 },
+    headline: { x: 14, y: 144, w: 272, h: 150, font: 44, align: 'center' },
+    sub: { x: 14, y: 232, w: 272, h: 40, font: 15, align: 'center', gap: 10 },
     textFlow: true,
     textGap: 22,
     products: {
-      area: { x: 10, y: 262, w: 280, h: 678 },
+      area: { x: 10, y: 272, w: 280, h: 668 },
       arrange: 'col',
       laptopW: 225,
       sideScale: 1,
@@ -259,7 +262,8 @@ function verticalSize(o: PngSizeOptions): BannerSize {
   let logo: BannerSize['logo'] = null
   if (o.logo) {
     const lw = r(W * (tall ? 0.34 : 0.42))
-    const lh = r(tall ? W * 0.24 : lw / 3.9)
+    // dikey logo (9:16) kurumsal oranında: yükseklik ≈ genişliğin %56'sı
+    const lh = r(tall ? lw * 0.56 : lw / 3.9)
     logo = { x: r((W - lw) / 2), y, w: lw, h: lh }
     y += lh + r(W * 0.035)
   }
@@ -271,9 +275,10 @@ function verticalSize(o: PngSizeOptions): BannerSize {
   const subH = r(subFont * 1.25 * 2)
   const sub = { x: m, y: y + headH + subGap, w: W - 2 * m, h: subH, font: subFont, align: 'center' as const, gap: subGap }
 
-  const ctaH = r(W * 0.085)
-  const ctaW = r(W * 0.44)
-  const cta = o.cta ? { x: r((W - ctaW) / 2), y: bottom - ctaH, w: ctaW, h: ctaH, font: r(W * 0.034) } : null
+  // 9:16'da buton yüksekliğin ~%6,5'i (kule GDN boyutları gibi); diğerlerinde genişliğe göre
+  const ctaH = r(W * (tall ? 0.116 : 0.085))
+  const ctaW = r(W * (tall ? 0.56 : 0.44))
+  const cta = o.cta ? { x: r((W - ctaW) / 2), y: bottom - ctaH, w: ctaW, h: ctaH, font: r(W * (tall ? 0.046 : 0.034)) } : null
   const areaTop = sub.y + subH + r(W * 0.03)
   const areaBottom = cta ? cta.y - r(W * 0.04) : bottom
 
@@ -348,7 +353,8 @@ function horizontalSize(o: PngSizeOptions): BannerSize {
     sub: { x: m, y: y + headH + subGap, w: colW - m, h: subH, font: subFont, align: 'left', gap: subGap },
     textFlow: false,
     products: {
-      area: { x: r(W * 0.42), y: r(m * 0.6), w: r(W * 0.58 - m * 0.6), h: r(H - m * 1.2) },
+      // ürünler başlık sütununa biraz yakın (büyütülen laptop sağdaki fiyat/rozetlere değmesin)
+      area: { x: r(W * 0.4), y: r(m * 0.6), w: r(W * 0.6 - m * 0.6), h: r(H - m * 1.2) },
       arrange: 'row',
       laptopW: r(W * 0.25),
       sideScale: 0.78,
@@ -359,7 +365,7 @@ function horizontalSize(o: PngSizeOptions): BannerSize {
     cta,
     // SM'de (buton yok) köşedeki logolar PMAX'teki buton yüksekliğinde
     partners: o.cta ? { mode: 'cta-row', h: r(H * 0.12) } : { mode: 'corner', h: ctaH, right: m, bottom: m },
-    single: { mode: 'side', imgFrac: 0.5, tagScale: 1.4, promoH: r(H * 0.35) },
+    single: { mode: 'side', imgFrac: 0.55, tagScale: 1.4, promoH: r(H * 0.35) },
     defaults: ROW_TAGS,
   }
 }
@@ -432,7 +438,11 @@ const withSingle = (size: BannerSize, single: Partial<NonNullable<BannerSize['si
  * alt %20 (384 px). Kaynaklar Story için 250 px civarı, Meta 9:16 için alt %20–35 öneriyor.
  */
 const SM: BannerSize[] = [
-  png({ id: 'sm-1080x1080', set: 'SM', width: 1080, height: 1080, label: 'Kare', logo: false, cta: false }),
+  withSingle(
+    png({ id: 'sm-1080x1080', set: 'SM', width: 1080, height: 1080, label: 'Kare', logo: false, cta: false }),
+    // rozetler açıkken laptop solda, fiyat ve rozetler sağda; rozet yoksa fiyat laptopun üstünde
+    { noPromoStack: { laptopW: r(1080 * 0.72), tagScale: 1.3 } },
+  ),
   withSingle(
     withTagFonts(png({ id: 'sm-1080x1350', set: 'SM', width: 1080, height: 1350, label: 'Dikey 4:5', logo: false, cta: false }), 0.8),
     // tek üründe rozetler bir tık küçük, laptop daha büyük
@@ -451,7 +461,11 @@ const PMAX: BannerSize[] = [
   ),
   png({ id: 'pmax-1080x1080', set: 'PMAX', width: 1080, height: 1080, label: 'Kare', logo: true, cta: true }),
   png({ id: 'pmax-1080x1920', set: 'PMAX', width: 1080, height: 1920, label: 'Dikey 9:16', logo: true, cta: true }),
-  png({ id: 'pmax-1200x628', set: 'PMAX', width: 1200, height: 628, label: 'Yatay', logo: true, cta: true }),
+  withSingle(
+    png({ id: 'pmax-1200x628', set: 'PMAX', width: 1200, height: 628, label: 'Yatay', logo: true, cta: true }),
+    // rozet yoksa fiyat laptopun üstünde, ürün alanında ortalı
+    { noPromoStack: { mode: 'over', laptopW: r(1200 * 0.42), tagScale: 1.3 } },
+  ),
 ]
 
 export const SIZES: BannerSize[] = [...GDN, ...SM, ...PMAX]

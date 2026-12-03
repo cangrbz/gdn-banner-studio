@@ -246,6 +246,11 @@ ${body.join('\n')}
  * @param dy dikey kayma (yayılan yerleşim)
  * @param shifted partner logoları üst satırdayken marka logosunun sola kaymış kutusu
  */
+/** Dikey logoda ikonun genişliği (yazı genişliğinin oranı) — kurumsal dikey Monster logosundan */
+export const STACKED_ICON_W = 0.45
+/** Dikey logoda ikon ile yazı arası boşluk (yazı yüksekliğinin oranı) */
+export const STACKED_GAP = 0.34
+
 export function logoParts(c: Campaign, size: BannerSize, dy = 0, shifted?: Rect): { key: LogoPart; rect: Rect }[] {
   const logo = getLogo(c.logoId)
   if (!logo || !size.logo) return []
@@ -253,12 +258,19 @@ export function logoParts(c: Campaign, size: BannerSize, dy = 0, shifted?: Rect)
   const L = { ...base, y: base.y + dy }
   if (size.logoMode === 'icon') return [{ key: 'logoIcon', rect: L }]
   if (size.logoMode === 'full') return [{ key: 'logo', rect: L }]
-  // stacked: yazı tam genişlikte altta, ikon kalan yükseklikte üstte
-  const gap = Math.round(L.h * 0.05)
-  const wordH = Math.min(L.w / svgAspect(logo.word), L.h * 0.4)
+  // stacked: ikon üstte, yazı altta; oranlar her boyutta aynı (STACKED_*), grup kutuya sığdırılıp ortalanır
+  const wordA = svgAspect(logo.word)
+  const iconA = svgAspect(logo.icon)
+  const perW = STACKED_ICON_W / iconA + (1 + STACKED_GAP) / wordA // yazı genişliği 1 iken toplam yükseklik
+  const wordW = Math.min(L.w, L.h / perW)
+  const wordH = wordW / wordA
+  const iconW = wordW * STACKED_ICON_W
+  const iconH = iconW / iconA
+  const top = L.y + (L.h - wordW * perW) / 2
+  const x = L.x + (L.w - wordW) / 2
   return [
-    { key: 'logoIcon', rect: { x: L.x, y: L.y, w: L.w, h: L.h - wordH - gap } },
-    { key: 'logoWord', rect: { x: L.x, y: L.y + L.h - wordH, w: L.w, h: wordH } },
+    { key: 'logoIcon', rect: { x: x + (wordW - iconW) / 2, y: top, w: iconW, h: iconH } },
+    { key: 'logoWord', rect: { x, y: top + iconH + wordH * STACKED_GAP, w: wordW, h: wordH } },
   ]
 }
 

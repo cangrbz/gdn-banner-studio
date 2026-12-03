@@ -153,9 +153,10 @@ export interface PartnerSlot {
 export interface SingleLayout {
   /**
    * 'side' → laptop solda, fiyat ve rozet sağdaki sütunda (kare ve yatay boyutlar);
-   * 'stack' → fiyat laptopun üstünde, rozet altında (dikey boyutlar)
+   * 'stack' → fiyat laptopun üstünde, rozet altında (dikey boyutlar);
+   * 'over' → fiyat laptopun üstünde, ikisi ürün alanında ortalı (yatay boyutlarda rozetsiz)
    */
-  mode: 'side' | 'stack'
+  mode: 'side' | 'stack' | 'over'
   /** side: laptopun ürün alanı genişliğindeki payı (0–1) */
   imgFrac?: number
   /** stack: laptop genişliği (varsayılan products.laptopW) */
@@ -168,6 +169,11 @@ export interface SingleLayout {
   promoBeside?: boolean
   /** tek üründe boyutun varsayılan ayarlarının üstüne yazılanlar */
   defaults?: Partial<SizeSettings>
+  /**
+   * side boyutlarda kampanya rozeti açık değilse kullanılan yerleşim (fiyat laptopun
+   * üstünde ortalı): 'stack' tüm banner'a yayılır (kare), 'over' ürün alanında kalır (yatay)
+   */
+  noPromoStack?: { laptopW: number; tagScale: number; mode?: 'stack' | 'over' }
 }
 
 /** Boyut setleri: GDN (HTML5 + PNG), SM (sosyal medya, PNG), PMAX (Performance Max, PNG) */

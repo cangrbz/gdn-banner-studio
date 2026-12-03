@@ -333,7 +333,13 @@ function withFullLogo(c: Campaign, size: BannerSize): BannerSize {
  * ayardan (logoLayout) gelir; otomatikte yer daralırsa (laptoplar küçülüyor ya da aralıklar çok dar) yatay logo kullanılır.
  * Banner'ı çizen ve ölçen her yer boyutu buradan almalı.
  */
-export function effectiveSize(c: Campaign, size: BannerSize): BannerSize {
+export function effectiveSize(c: Campaign, base: BannerSize): BannerSize {
+  // tek ürün, rozet yok: yan yana yerine fiyat laptopun üstünde (noPromoStack)
+  const S = base.single
+  const size =
+    S?.noPromoStack && c.products.length === 1 && !activePromos(c.promoIds).length
+      ? { ...base, single: { ...S, ...S.noPromoStack, mode: S.noPromoStack.mode ?? ('stack' as const) } }
+      : base
   if (size.logoMode !== 'stacked' || !size.logo || !getLogo(c.logoId)) return size
   const s = settingsFor(c, size)
   const mode = s.logoLayout ?? 'auto'
@@ -471,12 +477,44 @@ function layoutSingle(size: BannerSize, c: Campaign, s: SizeSettings, a: Rect, S
     }
   }
 
+  if (S.mode === 'over') {
+    // fiyat laptopun üstünde; blok ürün alanında ortalı. Alanın altındaki partner logolarına binmez.
+    const pb = partnerPlacement(c, size, null)?.box
+    const bottom = pb && pb.x < a.x + a.w && pb.y < a.y + a.h ? Math.min(a.y + a.h, pb.y - SINGLE_GAP * 2) : a.y + a.h
+    const tagH = tagH0 * S.tagScale
+    const drop = L.tagDrop * S.tagScale
+    const tagAbove = Math.max(0, tagH - drop - s.tagOffset)
+    const w0 = Math.min(S.laptopW ?? L.laptopW, a.w, (bottom - a.y - tagAbove - featBlock) / LAPTOP_RATIO)
+    const w = w0 * user
+    const h = w * LAPTOP_RATIO
+    const cx = a.x + a.w / 2
+    const y = a.y + (bottom - a.y - (tagAbove + w0 * LAPTOP_RATIO + featBlock)) / 2 + tagAbove + (w0 - w) * LAPTOP_RATIO
+    const img = { x: cx - w / 2, y, w, h }
+    return {
+      index: 0,
+      img,
+      z: 1,
+      tag: s.showTags ? { x: cx, y: img.y + drop + s.tagOffset } : null,
+      tagScale: S.tagScale,
+      features: featH ? { x: img.x, y: img.y + h + 3, w, h: featH } : null,
+      promo: null,
+    }
+  }
+
   // side: laptop solda; fiyat ya da rozet yoksa laptop alanın ortasına geçer
   const hasInfo = !!tagH0 || !!promo
   const colW = hasInfo ? a.w * (S.imgFrac ?? 0.5) : a.w
-  const w = Math.min(colW, (a.h - featBlock) / LAPTOP_RATIO) * user
+  const w0 = Math.min(colW, (a.h - featBlock) / LAPTOP_RATIO)
+  const w = w0 * user
   const h = w * LAPTOP_RATIO
-  const img = { x: a.x + (colW - w) / 2, y: a.y + (a.h - h - featBlock) / 2, w, h }
+  // laptop büyütülünce sağ kenarı sabit kalır, sola (başlığa doğru) büyür; fiyat ve rozetlere binmez.
+  // Solda başlık sütunu varsa (yatay boyutlar) onun sağ kenarını geçmez.
+  const y = a.y + (a.h - h - featBlock) / 2
+  const hd = size.headline
+  const besideText = hd.x + hd.w <= a.x + 4 && hd.y < y + h
+  const minX = besideText ? hd.x + hd.w + SINGLE_GAP * 2 : Math.min(4, a.x + (colW - w) / 2)
+  const xRight = a.x + (colW + w0) / 2 - w
+  const img = { x: hasInfo ? Math.max(xRight, minX) : a.x + (colW - w) / 2, y, w, h }
 
   // promoBeside: rozet laptopun hemen yanında kendi sütununda, fiyat en sağda
   let besideH = promo && S.promoBeside ? Math.min(S.promoH, a.h) : 0
