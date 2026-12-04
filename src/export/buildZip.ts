@@ -1,12 +1,12 @@
 import JSZip from 'jszip'
 import type { BannerSize, Campaign } from '../types'
-import { logoParts, maxImageBox, renderBanner, type AssetKey, type LogoPart } from '../banner/renderBanner'
+import { badgeLayout, logoParts, maxImageBox, renderBanner, stickerBox, type AssetKey, type LogoPart } from '../banner/renderBanner'
 import { getLogo } from '../banner/logos'
 import { activePromos, splitPromoGroup } from '../banner/promos'
 import { activePartners, splitPartnerRow } from '../banner/partners'
 import { PLACEHOLDER_HUES, placeholderLaptopSvg } from '../banner/placeholder'
 import { bakedBackgroundJpeg, dataUrlToBytes, fitPng, isSvg, loadImage } from './images'
-import { backgroundRect, effectiveSize, layoutProducts, partnerPlacement, settingsFor, stackPlan } from '../banner/layout'
+import { backgroundRect, effectiveSize, layoutProducts, partnerPlacement, settingsFor, sizeCampaign, stackPlan } from '../banner/layout'
 
 /** Google Ads HTML5 limitleri */
 export const GDN_LIMITS = { maxZipBytes: 150 * 1024, maxFiles: 40 }
@@ -50,7 +50,9 @@ export function productSrc(c: Campaign, i: number): string {
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(placeholderLaptopSvg(PLACEHOLDER_HUES[i % 3]))
 }
 
-export async function buildSizeZip(c: Campaign, size: BannerSize, startLevel = 1): Promise<SizeResult> {
+export async function buildSizeZip(campaign: Campaign, size: BannerSize, startLevel = 1): Promise<SizeResult> {
+  // kampanya rozetleri bu boyutta gizliyse rozetsiz kampanya
+  const c = sizeCampaign(campaign, size)
   const n = c.products.length
   const imgBox = maxImageBox(c, size)
   // Görselleri bir kere yükle
@@ -60,7 +62,9 @@ export async function buildSizeZip(c: Campaign, size: BannerSize, startLevel = 1
   // Kampanya rozetleri: sadece tek ürünlü yerleşimde yeri varsa; her biri kendi kutusuna küçültülür
   // yerleşim, kampanyaya göre çözülmüş boyuttan (ör. otomatik yatay logo) hesaplanır
   const eff = effectiveSize(c, size)
-  const promoGroup = layoutProducts(eff, c, settingsFor(c, eff))[0]?.promo ?? null
+  const basePromo = layoutProducts(eff, c, settingsFor(c, eff))[0]?.promo ?? null
+  // ek rozet üstüne getirildiyse rozet grubu kaymış / küçülmüş olabilir
+  const promoGroup = basePromo && (badgeLayout(c, size).promo ?? basePromo)
   const promoParts = promoGroup ? splitPromoGroup(promoGroup, activePromos(c.promoIds)) : []
   const promoImgs = await Promise.all(promoParts.map(({ promo }) => loadImage(promo.src)))
   // Partner logoları: her biri banner'daki kutusuna küçültülür (Windows'un beyaz hali CSS ile)
@@ -68,6 +72,9 @@ export async function buildSizeZip(c: Campaign, size: BannerSize, startLevel = 1
   const partnerBox = partnerPlacement(c, eff, stackPlan(c, eff, st))?.box ?? null
   const partnerParts = partnerBox ? splitPartnerRow(partnerBox, activePartners(c.partnerIds, eff.partners?.soloK)) : []
   const partnerImgs = await Promise.all(partnerParts.map(({ item }) => loadImage(item.src)))
+  // Ek rozet: banner'daki kutusuna küçültülür
+  const stickerRect = stickerBox(c, size)
+  const stickerImg = stickerRect && c.sticker ? await loadImage(c.sticker) : null
 
   let last: SizeResult | null = null
   for (let lv = startLevel; lv < LEVELS.length; lv++) {
@@ -102,6 +109,10 @@ export async function buildSizeZip(c: Campaign, size: BannerSize, startLevel = 1
       names[`promo${i}`] = `promo${i}.png`
       zip.file(`promo${i}.png`, fitPng(promoImgs[i], rect.w * L.scale, rect.h * L.scale, L.colors))
     })
+    if (stickerImg && stickerRect) {
+      names.sticker = 'sticker.png'
+      zip.file('sticker.png', fitPng(stickerImg, stickerRect.w * L.scale, stickerRect.h * L.scale, L.colors))
+    }
     const logo = getLogo(c.logoId)
     if (logo) {
       for (const { key } of logoParts(c, eff)) {

@@ -3,7 +3,7 @@ import type { Campaign, Product, SizeSet, SizeSettings } from './types'
 import { MAX_PRODUCTS } from './types'
 import { SETS, SIZES } from './banner/sizes'
 import { BANNER_FONT, bannerFontLoaded, renderBanner } from './banner/renderBanner'
-import { effectiveSize, isCustomized, settingsFor } from './banner/layout'
+import { effectiveSize, isCustomized, settingsFor, sizeCampaign } from './banner/layout'
 import { layoutText } from './banner/text'
 import { buildSizeZip, kb, slug, type SizeResult } from './export/buildZip'
 import { buildCampaignBundle, fileBase } from './export/bundle'
@@ -31,6 +31,9 @@ import { ImageField } from './components/ImageField'
 import { ProductCard } from './components/ProductCard'
 import { PreviewCard } from './components/PreviewCard'
 import { SizeInspector } from './components/SizeInspector'
+
+/** yüklenen ürün görsellerinin en/boy oranı (görsel → oran) */
+const aspectCache = new Map<string, number>()
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value)
@@ -151,12 +154,43 @@ export default function App() {
     setC((prev) => ({ ...prev, background: v, backgroundAspect: null }))
     if (v) loadImage(v).then((img) => setCampaign((prev) => (prev.background === v ? { ...prev, backgroundAspect: img.naturalWidth / img.naturalHeight } : prev)))
   }
+  // Ek rozetin en/boy oranı yerleşim için saklanır
+  const setSticker = (v: string | null) => {
+    setC((prev) => ({ ...prev, sticker: v, stickerAspect: null }))
+    if (v) loadImage(v).then((img) => setCampaign((prev) => (prev.sticker === v ? { ...prev, stickerAspect: img.naturalWidth / img.naturalHeight } : prev)))
+  }
   // Oranı olmayan eski kayıtlar için
   useEffect(() => {
     const v = c.background
     if (!v || c.backgroundAspect) return
     loadImage(v).then((img) => setCampaign((prev) => (prev.background === v ? { ...prev, backgroundAspect: img.naturalWidth / img.naturalHeight } : prev)))
   }, [c.background, c.backgroundAspect])
+  // ürün görsellerinin en/boy oranı: rozetler ve ek rozet görselin görünen alanına göre yerleşir
+  useEffect(() => {
+    for (const p of c.products) {
+      const v = p.image
+      if (!v) {
+        if (p.imageAspect != null) setCampaign((prev) => ({ ...prev, products: prev.products.map((q) => (q.id === p.id ? { ...q, imageAspect: null } : q)) }))
+        continue
+      }
+      const known = aspectCache.get(v)
+      const apply = (a: number) =>
+        setCampaign((prev) =>
+          prev.products.some((q) => q.image === v && q.imageAspect !== a)
+            ? { ...prev, products: prev.products.map((q) => (q.image === v ? { ...q, imageAspect: a } : q)) }
+            : prev,
+        )
+      if (known !== undefined) {
+        if (p.imageAspect !== known) apply(known)
+      } else {
+        loadImage(v).then((img) => {
+          const a = img.naturalWidth / img.naturalHeight
+          aspectCache.set(v, a)
+          apply(a)
+        }, () => undefined)
+      }
+    }
+  }, [c.products])
   const setProducts = (fn: (ps: Product[]) => Product[]) => setC((prev) => ({ ...prev, products: fn(prev.products) }))
 
   const base = slug(c.campaignName) || 'gdn-set'
@@ -439,6 +473,12 @@ export default function App() {
                 kare ve yatay boyutlarda fiyatın altında, dikey boyutlarda ürünün altında.
               </span>
             </div>
+            <ImageField
+              label="Ek rozet"
+              hint="Kendi rozet görselin (şeffaf PNG/SVG). Laptopun sağ üst köşesine, fiyat etiketine ve rozetlere binmeyecek şekilde otomatik yerleşir; boyutu, konumu ve görünürlüğü her banner'ın ayarlarından değişir."
+              value={c.sticker}
+              onChange={setSticker}
+            />
             <div className="field">
               <span className="field-label" id="partner-label">
                 Partner logoları <span className="field-count">{c.partnerIds.length}/{PARTNERS.length}</span>
@@ -654,8 +694,10 @@ export default function App() {
             customized={isCustomized(c, selected)}
             productCount={Math.min(3, c.products.length)}
             hasBackground={!!c.background}
-            text={layoutText(c, effectiveSize(c, selected), settingsFor(c, selected))}
-            logoUsed={selected.logoMode === 'stacked' && getLogo(c.logoId) ? effectiveSize(c, selected).logoMode : null}
+            hasSticker={!!c.sticker}
+            hasPromos={c.products.length === 1 && c.promoIds.length > 0 && !!selected.single && selected.single.promoH > 0}
+            text={layoutText(sizeCampaign(c, selected), effectiveSize(sizeCampaign(c, selected), selected), settingsFor(c, selected))}
+            logoUsed={selected.logoMode === 'stacked' && getLogo(c.logoId) ? effectiveSize(sizeCampaign(c, selected), selected).logoMode : null}
             index={selIndex}
             total={visible.length}
             onSettings={(patch) => setSizeSettings(selected.id, patch)}

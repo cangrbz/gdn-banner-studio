@@ -4,6 +4,8 @@ export interface Product {
   id: string
   /** data URL (yüklenen görsel) — boşsa yer tutucu laptop çizilir */
   image: string | null
+  /** görselin en/boy oranı (yüklenince hesaplanır); yoksa görsel kutuyu dolduruyor sayılır */
+  imageAspect?: number | null
   /** Fiyatın üstündeki rozette görünen model adı (ör. "ZENITH G6 V3.5") */
   name: string
   price: string
@@ -46,6 +48,9 @@ export interface SizeSettings {
   mainSize: number
   /** 1. ve 3. laptopun boyutu (%). 2 ürünlüde 1. laptop */
   sideSize: number
+  /** tüm ürünlerin (etiket ve özellikleriyle) yatay / dikey kayması (px) */
+  productX: number
+  productY: number
   /** 1. ve 3. laptopun dikey kayması (px); pozitif → aşağı (sadece 3 ürünlü yan yana dizilim) */
   sideY: number
   /** arka plan görselinin boyutu (%); 100 → banner'ı tam kaplar */
@@ -66,6 +71,15 @@ export interface SizeSettings {
    * zorunda kalınca) yatay logoya geçer; 'stacked' dikey; 'full' yatay
    */
   logoLayout: 'auto' | 'stacked' | 'full'
+  /** kampanya rozetleri bu boyutta gösterilsin mi (kampanyada açık olanlar) */
+  showPromos: boolean
+  /** yüklenen ek rozet (sticker) bu boyutta gösterilsin mi */
+  showSticker: boolean
+  /** ek rozetin boyutu (%); 100 → otomatik bulunan boyut */
+  stickerSize: number
+  /** ek rozetin otomatik konumuna göre yatay / dikey kayması (px) */
+  stickerX: number
+  stickerY: number
 }
 
 export interface Campaign {
@@ -95,6 +109,14 @@ export interface Campaign {
    * 'none' etiket yok
    */
   tagMode: 'full' | 'model' | 'none'
+  /**
+   * Dışarıdan yüklenen ek rozet (ör. "Öğrenci koduyla %15'e varan"), data URL. Boşsa yok.
+   * Banner'da otomatik olarak öndeki laptopun sağ üst köşesine (fiyat etiketine, rozetlere ve
+   * metinlere binmeyecek bir yere) yerleşir; boyut başına gizlenir, büyütülür, kaydırılır.
+   */
+  sticker: string | null
+  /** ek rozetin en/boy oranı (genişlik / yükseklik) */
+  stickerAspect: number | null
   colors: Colors
   products: Product[]
   /** boyut id → ayar; olmayan alanlar boyutun varsayılanından gelir */

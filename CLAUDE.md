@@ -7,7 +7,7 @@ fiyat, 0–3 özellik) ve başlık/alt metin/buton yazar; uygulama üç set içi
 - **SM** (sosyal medya, 4 boyut): PNG; logo ve buton yok, story'de üst 250 / alt 384 px (%20) boş
 - **PMAX** (Performance Max, 4 boyut): PNG; logo ve buton var
 Önizleme üstündeki sekmelerle set seçilir; "Hepsini indir" tüm setleri tek ZIP'te verir:
-`Kampanya Adı/GDN|SM|PMAX/[kampanya]_[tür]_[ebat].png|.zip`. Arayüz dili Türkçedir.
+`Kampanya Adı/GDN|SM|PMAX/[kampanya]_[tür]_[ebat].png|.zip`; GDN'de ZIP'ler `GDN/HTML5/`, PNG'ler `GDN/PNG/` altında. Arayüz dili Türkçedir.
 
 ## Komutlar
 
@@ -31,6 +31,7 @@ src/
     sizes.ts               Tüm boyutların yerleşimi (piksel). GDN elle; SM/PMAX oranlarına göre şablonla
                            (verticalSize / horizontalSize). Yerleşim değişiklikleri BURADA.
     logos.ts               Seçilebilir logolar (tam / ikon / yazı parçaları), SVG'ler src/assets/logos/
+    sticker.ts             Yüklenen ek rozetin (sticker) otomatik yerleşimi
     promos.ts              Kampanya rozetleri (en fazla 3, sabit sırada; tek ürünlü banner), görseller src/assets/badges/
     partners.ts            Partner logoları (Intel rozetleri, Windows 11), sabit sıra, Windows rengi
     pricing.ts             Fiyatı sayıya çevirme, indirim oranı ve etiket metni
@@ -59,15 +60,15 @@ laptoplar → çerçeveli buton.
 - **Metinler** (`text.ts`): otomatikte başlık 1–3 satır dengeli bölünür, kutuda en büyük
   yazıyı veren seçilir (fazla satır ancak %10+ büyütüyorsa); alt metin önerilen boyutta
   sığan en az satıra (en fazla 3) bölünür. Panelden boyut başına satır sayısı ve yazı
-  boyutu elle verilebilir; sığmazsa küçülür, `headline.x/w` dışına taşmaz.
+  boyutu elle verilebilir; sığmazsa küçülür, `headline.x/w` dışına taşmaz. Elle yazı boyutunda satır Otomatik ise 3 satır sınırı yoktur: metin o boyutta (ve Enter satırlarına uyarak) gerektiği kadar satıra akar (`wrapWords`), en uzun kelime genişliği sınırlar.
 - **Akışlı boyutlar** (`textFlow`, dikey ve kare): başlık yüksekliği metne göre değişir,
   alt metin `sub.gap` kadar altına gelir, ürün alanı metin bloğundan `textGap` kadar
-  aşağıda başlar (alt kenarı sabit). Yatay boyutlarda metin kendi kutusunda dikey ortalanır; PMAX 1200×628'de (`textCenter`) başlık + alt metin bloğu logo ile buton arasında birlikte ortalanır (alt metin yoksa başlık tek başına).
+  aşağıda başlar (alt kenarı sabit). Yatay boyutlarda metin kendi kutusunda dikey ortalanır; SM/PMAX 1200×628'de (`textCenter`) başlık + alt metin bloğu logo ile buton arasında birlikte ortalanır (alt metin yoksa başlık tek başına).
 - **Dikey yayılma** (`spread`, SM/PMAX'in kare ve dikey boyutları): 2–3 üründe de `stackPlan`
   logo, metin, ürün bloğu ve butonu yüksekliğe eşit boşluklarla dağıtır; logo/buton yoksa
   o uçta yarım boşluk kalır (blok ortalanır).
-- **SM 1200×628** (`wideTopSize`, logo ve buton yok): başlık + alt metin üstte ortalı, ürünler altta
-  tüm genişliğe aralıklı yayılır (spread), partner logoları sağ altta.
+- **SM 1200×628**: PMAX 1200×628 ile aynı şablon (`horizontalSize`), logo ve buton yok: başlık + alt metin solda
+  dikeyde ortalı (`textCenter`), ürünler sağda, partner logoları sağ altta (`corner`).
 - **row** dizilim (kare ve yatay boyutlar): laptoplar yan yana, ortadaki önde ve büyük,
   yanlar arkada ve üst üste biner. 1. ve 3. laptopun fiyat etiketi ortadakinden küçüktür.
 - **col** dizilim (kule: 160×600, 300×1050): laptoplar alt alta ve yatayda ortalı.
@@ -77,10 +78,9 @@ laptoplar → çerçeveli buton.
   laptopun hemen yanında, fiyat en sağda (şu an hiçbir boyut kullanmıyor; 728×90 kaldırıldı). `stack`'te `stackPlan`
   logo, metin, ürün, rozet ve butonu tüm yüksekliğe eşit boşluklarla yayar (sığmazsa laptop küçülür). `promoH: 0` → rozet yok.
   `single.defaults` tek üründe varsayılan ayarların üstüne yazılır.
-  `single.noPromoStack` (SM 1080×1080, PMAX 1200×628): kampanya rozeti açık değilse `side` yerine fiyat
+  `single.noPromoStack` (SM 1080×1080, SM/PMAX 1200×628): kampanya rozeti açık değilse `side` yerine fiyat
   laptopun üstünde ortalı — karede `stack` (banner'a yayılır), yatayda `over` (ürün alanında, partner
-  logolarına binmez); `effectiveSize` uygular. `side`'da laptop büyütülünce sağ kenarı sabit kalır, sola
-  (başlığa doğru) büyür; soldaki başlık sütununu geçmez.
+  logolarına binmez); `effectiveSize` uygular. `side`'da büyütülen laptop soldaki başlık sütununu geçmez.
 - Her iki dizilimde fiyat etiketi laptopun üstünde ortalı, `tagDrop` kadar laptopa biner.
 - **Etiket türü** (`tagMode`, kampanya): `full` model + fiyat, `model` sadece model adı, `none` etiket yok
   (`tagsVisible`, `campaignTagHeight`, layout.ts). Sadece modelde etiket her zaman laptopun üstündedir —
@@ -96,9 +96,12 @@ laptoplar → çerçeveli buton.
   - aralık (sadece boşluk, boyutları değiştirmez),
   - laptop boyutları %: 3 üründe 1+3 ortak (`sideSize`) ve ortadaki (`mainSize`);
     2 üründe 1. `sideSize`, 2. `mainSize`; tek üründe `mainSize`. Önce varsayılan boyutlar
-    alana sığdırılır, yüzdeler bunun üstüne uygulanır (biri büyüyünce diğerleri küçülmez),
+    alana sığdırılır (yayılan planlar da %100'e göre), yüzdeler bunun üstüne her laptopu yerinde,
+    merkezinden büyütür (`scaleSlot`, layout.ts; biri büyüyünce diğerleri küçülmez ya da kaymaz); büyüyen
+    laptop ya da üstündeki etiket başlık/alt metne binecekse o kadar aşağı kayar,
+  - ürünlerin yatay / dikey konumu (`productX`, `productY`; etiket ve özelliklerle birlikte, en son uygulanır),
   - 1. ve 3. laptopun dikey konumu (`sideY`),
-  - başlık ve alt metin: satır (Otomatik/1/2/3) ve yazı boyutu (hazır liste ya da klavye),
+  - başlık ve alt metin: satır (Otomatik/1/2/3) ve yazı boyutu (12–96 px, 2 px adımlı çentikli kaydırıcı ya da klavye; "Otomatiğe dön"),
   - etiket dikey konumu, fiyat etiketi ve özellikler aç/kapa,
   - arka plan boyutu ve konumu (`bgScale`, `bgX`, `bgY`). Önizlemede `<img>` olarak
     konumlanır; export'ta bu konumla banner ölçüsünde tek JPEG'e işlenir (`bakedBackground`). ←/→ boyutlar arası geçiş, Esc kapatır. Varsayılanlar `sizes.ts`'te `defaults`.
@@ -143,6 +146,24 @@ Kurallar değişebilir; Google Ads yardım sayfasından güncelliğini doğrula.
   yazı yüksekliğinin %34'ü (`STACKED_ICON_W`, `STACKED_GAP`, renderBanner.ts) — grup kutuya sığdırılıp ortalanır). `stacked` boyutlarda panelden logo düzeni seçilir
   (`logoLayout`: Otomatik / Dikey / Yatay); otomatikte laptoplar yüksekliğe sığmayıp küçülecekse yatay
   logoya geçilir (`effectiveSize`, layout.ts — banner'ı çizen/ölçen her yer boyutu buradan alır).
+- Ek rozet (`sticker`, kampanya): dışarıdan yüklenen tek görsel (ör. "Öğrenci koduyla %15"), tanımlı liste değil.
+  `stickerBox` (renderBanner.ts) engelleri toplar (fiyat etiketleri `tagRect`, kampanya rozetleri, metnin gerçek
+  kutusu, logo, buton, partner logoları); `stickerRect` (sticker.ts) önce öndeki laptopun sağ üst köşesini, sonra
+  diğer adayları (sağ kenar, ekran, sol üst, alt köşeler; diğer laptoplar) dener, sığmazsa küçültür. Laptoplara
+  biner. Boyut başına `showSticker`, `stickerSize` (%30–400, merkezden; banner kısa kenarının %90’ını geçmez), `stickerX/Y` (otomatik konuma göre kayma);
+  320×50'de varsayılan kapalı. ZIP'te `sticker.png`. Ek rozet ya da büyütülen / kaydırılan ürün
+  kampanya rozetlerinin üstüne gelirse rozet grubu yer açar (`promoAvoiding`, sticker.ts; ürünle 4 px'e kadar değme
+  sayılmaz, varsayılan yerleşimler değişmez): önce aynı sütunda aşağı/yukarı, sonra yana, en az kaydırmayla ve uzağa
+  sıçramadan; yakınında yer yoksa küçülür (%36'ya kadar); yer değiştiren grup bulunduğu satırdaki boş aralıkta yatayda ortalanır.
+  Ürünler görselin görünen alanıyla engel sayılır (`visibleRect`, layout.ts; görsel kutuya contain + alta yaslı, oran
+  `Product.imageAspect`, App yükleyince hesaplar): kasa gibi dar görsellerde kutunun boş yanları rozeti itmez. Tek üründe
+  `side` yerleşimin sağ sütunu ürünün görünen sağ kenarından başlar, fiyat ve rozetler o aralıkta ortalanır. Ek rozetin otomatik yeri ürün konumu (`productX/Y`) sıfırken
+  hesaplanır, ürünü kaydırmak rozeti taşımaz (`badgeLayout`, renderBanner.ts — banner ve ZIP aynı kutuları kullanır).
+  Tek ürünlü dikey yerleşimde (`stack`) ek rozet `stackPlan`'a girer: ürün bloğunun sağ alt köşesine biner
+  (`STICKER_OVER`), kalanı kadar rozetleri/partner/butonu aşağı iter, boşluklar eşit kalır; yer darsa önce
+  rozetin otomatik boyutu (en fazla yarısına) küçülür, kullanıcı boyutu bunun üstüne uygulanır.
+- Kampanya rozetleri boyut başına `showPromos` ile gizlenir: `sizeCampaign` (layout.ts) o boyut için rozetsiz
+  kampanya verir; banner'ı çizen/ölçen her yer kampanyayı buradan alır (`effectiveSize`'dan önce).
 - Partner logoları (`partnerIds`) de açılıp kapatılır; sıra `PARTNERS`'taki gibidir (önce Intel,
   sonra Windows). Intel rozeti her yerde buton yüksekliğinde (SM'de PMAX'in buton yüksekliği).
   Yerleri boyutun `partners` alanında: `header` (marka logosu sola kayar, logolar

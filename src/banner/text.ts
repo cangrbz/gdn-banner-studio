@@ -6,7 +6,8 @@ import type { BannerSize, Campaign, SizeSettings } from '../types'
  * Otomatik modda metin 1, 2 ve 3 satır olarak dengeli bölünür; başlıkta kutuya
  * en büyük yazıyı sığdıran bölme seçilir, alt metinde boyutun önerilen yazı
  * boyutunda sığan en az satır. Elle satır sayısı ya da yazı boyutu verilirse o
- * kullanılır; sığmazsa metin küçültülür, alanın dışına taşmaz.
+ * kullanılır; sığmazsa metin küçültülür, alanın dışına taşmaz. Elle yazı boyutunda
+ * satır otomatikse 3 satır sınırı yoktur: metin o boyutta gerektiği kadar satıra akar.
  */
 
 /**
@@ -99,6 +100,21 @@ function balancedSplit(words: string[], n: number, weight: number): string[] {
   return best
 }
 
+/** Kelimeleri sırayla, satır genişliği `maxW` (1px yazı boyutunda) aşılmadan satırlara dizer */
+function wrapWords(words: string[], maxW: number, weight: number): string[] {
+  const lines: string[] = []
+  let cur = ''
+  for (const word of words) {
+    const next = cur ? `${cur} ${word}` : word
+    if (cur && textW(next, weight) > maxW) {
+      lines.push(cur)
+      cur = word
+    } else cur = next
+  }
+  if (cur) lines.push(cur)
+  return lines
+}
+
 export interface TextOptions {
   /** otomatikte en büyük yazı boyutu; 'prefer' modunda önerilen boyut */
   font: number
@@ -156,10 +172,21 @@ export function arrangeText(text: string, o: TextOptions): ArrangedText | null {
   if (o.fontSize > 0 || o.mode === 'prefer') {
     const want = o.fontSize || o.font
     const limitH = o.fontSize ? o.hardH : o.h
+    // elle boyutta satır sınırı yok: Enter ile 3'ten fazla satır yazıldıysa ya da metin 3 satıra
+    // bu boyutta sığmıyorsa kelimeler genişliğe göre gerektiği kadar satıra akar. En uzun kelime
+    // genişliğe sığmıyorsa o boyuta inilir; yükseklik sığmazsa küçülür.
+    const freeWrap = () => {
+      const longest = Math.max(...words.map((wd) => textW(wd, weight)), 0.01)
+      const f0 = Math.min(want, (o.w * WIDTH_SAFETY) / longest)
+      const lines = userLines.flatMap((l) => wrapWords(l.split(/\s+/), (o.w * WIDTH_SAFETY) / f0, weight))
+      return done(lines, fit(lines, want, limitH), o.fontSize)
+    }
+    if (o.fontSize > 0 && userLines.length > MAX_LINES) return freeWrap()
     for (let n = 1; n <= maxN; n++) {
       const lines = candidate(n)
       if (fit(lines, want, limitH) >= want - 0.05) return done(lines, want, o.fontSize || null)
     }
+    if (o.fontSize > 0 && words.length > maxN) return freeWrap()
     // hiçbiri sığmadı: en çok satırla, sığacak boyuta küçült
     let best: ArrangedText | null = null
     for (let n = 1; n <= maxN; n++) {

@@ -89,6 +89,8 @@ export function normalizeCampaign(raw: Partial<Campaign> & { promoId?: string })
     partnerIds: rest.partnerIds ?? [],
     windowsColor: rest.windowsColor ?? 'auto',
     tagMode: rest.tagMode ?? 'full',
+    sticker: rest.sticker ?? null,
+    stickerAspect: rest.stickerAspect ?? null,
     colors: { ...ex.colors, ...raw.colors },
     products: (raw.products ?? ex.products).map((p) => ({ ...p, oldPrice: p.oldPrice ?? '', discount: p.discount ?? '' })),
     sizeSettings: raw.sizeSettings ?? {},

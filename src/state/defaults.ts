@@ -22,6 +22,8 @@ export const exampleCampaign = (): Campaign => ({
   ctaText: 'Hemen keşfet',
   background: null,
   backgroundAspect: null,
+  sticker: null,
+  stickerAspect: null,
   logoId: 'tulpar',
   promoIds: ['garanti-4-yil', 'omur-boyu-bakim', 'tam-sistem-garantisi'],
   partnerIds: ['intel-core-7', 'windows-11'],

@@ -13,6 +13,10 @@ interface Props {
   /** banner'daki ürün sayısı (1–3); boyut ayarlarının etiketleri buna göre değişir */
   productCount: number
   hasBackground: boolean
+  /** kampanyada ek rozet (sticker) yüklü mü */
+  hasSticker: boolean
+  /** bu boyutta kampanya rozetleri gösterilebilir mi (tek ürün, rozet seçili, boyutta rozet yeri var) */
+  hasPromos: boolean
   /** başlık ve alt metnin bu boyuttaki hesaplanmış yerleşimi (kullanılan satır ve boyut) */
   text: TextLayout
   /** dikey logolu boyutta şu an kullanılan logo düzeni; logo düzeni seçilemiyorsa null */
@@ -123,49 +127,73 @@ function LineChoice({ label, value, onChange }: { label: string; value: number; 
   )
 }
 
+/** Yazı boyutu kaydırıcısının aralığı ve adımı (px); her adımda bir çentik */
+const FONT_MIN = 12
+const FONT_MAX = 96
+const FONT_STEP = 2
+
 /**
- * Yazı boyutu: listeden hazır boyut seçilir ya da klavyeyle yazılır. Boş = otomatik.
+ * Yazı boyutu: kaydırıcı (12–96 px, 2 px adımlı ve çentikli) + klavyeyle yazılabilen kutu.
+ * 0 = otomatik; kaydırıcı o an kullanılan boyuttan başlar, "Otomatik" geri döndürür.
  * Kutuda ↑/↓ 1, Shift ile 4 px adım.
  */
-function FontSizeField({ label, value, used, presets, onChange }: { label: string; value: number; used: number; presets: number[]; onChange: (v: number) => void }) {
+function FontSizeField({ label, value, used, onChange }: { label: string; value: number; used: number; onChange: (v: number) => void }) {
   const id = useId()
   const [draft, setDraft] = useState<string | null>(null)
-  const clamp = (v: number) => Math.min(96, Math.max(6, Math.round(v)))
+  const clamp = (v: number) => Math.min(FONT_MAX, Math.max(FONT_MIN, Math.round(v)))
+  const shown = value || Math.round(used)
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
     e.preventDefault()
     setDraft(null)
-    onChange(clamp((value || Math.round(used)) + (e.shiftKey ? 4 : 1) * (e.key === 'ArrowUp' ? 1 : -1)))
+    onChange(clamp(shown + (e.shiftKey ? 4 : 1) * (e.key === 'ArrowUp' ? 1 : -1)))
   }
+  const ticks = (FONT_MAX - FONT_MIN) / FONT_STEP
   return (
-    <div className="nfield-row">
-      <label className="field-label" htmlFor={id}>{label}</label>
-      <div className="nfield-input">
-        <input
-          id={id}
-          type="text"
-          inputMode="numeric"
-          list={`${id}-list`}
-          className="num font-input"
-          placeholder={`Otomatik (${Math.round(used)})`}
-          value={draft ?? (value ? String(value) : '')}
-          onChange={(e) => {
-            const raw = e.target.value.trim()
-            setDraft(e.target.value)
-            if (raw === '') return onChange(0)
-            const n = Number.parseInt(raw, 10)
-            if (!Number.isNaN(n) && n >= 6) onChange(clamp(n))
-          }}
-          onBlur={() => setDraft(null)}
-          onKeyDown={onKey}
-        />
-        <datalist id={`${id}-list`}>
-          {presets.map((p) => (
-            <option key={p} value={p} />
-          ))}
-        </datalist>
-        <span className="nfield-unit">px</span>
+    <div className="nfield">
+      <div className="nfield-row">
+        <label className="field-label" htmlFor={id}>{label}</label>
+        <div className="nfield-input">
+          <input
+            id={id}
+            type="text"
+            inputMode="numeric"
+            className="num"
+            title={value ? undefined : 'Otomatik'}
+            value={draft ?? String(shown)}
+            onChange={(e) => {
+              setDraft(e.target.value)
+              const n = Number.parseInt(e.target.value, 10)
+              if (!Number.isNaN(n) && n >= FONT_MIN) onChange(clamp(n))
+            }}
+            onBlur={() => setDraft(null)}
+            onKeyDown={onKey}
+          />
+          <span className="nfield-unit">px</span>
+        </div>
       </div>
+      <div className="font-range" style={{ ['--ticks' as string]: ticks }}>
+        <input
+          type="range"
+          min={FONT_MIN}
+          max={FONT_MAX}
+          step={FONT_STEP}
+          value={clamp(shown)}
+          aria-label={label}
+          className={value ? '' : 'auto'}
+          onChange={(e) => {
+            setDraft(null)
+            onChange(Number(e.target.value))
+          }}
+        />
+      </div>
+      {value ? (
+        <button type="button" className="font-auto" onClick={() => { setDraft(null); onChange(0) }}>
+          Otomatiğe dön
+        </button>
+      ) : (
+        <span className="field-hint">Otomatik · kaydırınca elle ayarlanır</span>
+      )}
     </div>
   )
 }
@@ -182,8 +210,6 @@ function TextStatus({ block, auto }: { block: TextBlock; auto: boolean }) {
   )
 }
 
-const HEAD_PRESETS = [12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 40, 44, 48, 56]
-const SUB_PRESETS = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20]
 
 function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
@@ -237,7 +263,7 @@ export function SizeInspector(p: Props) {
           <div className="text-group">
             <span className="text-group-title">Başlık</span>
             <LineChoice label="Satır" value={s.headLines} onChange={(v) => set({ headLines: v })} />
-            <FontSizeField label="Yazı boyutu" value={s.headFont} used={p.text.head.text.font} presets={HEAD_PRESETS} onChange={(v) => set({ headFont: v })} />
+            <FontSizeField label="Yazı boyutu" value={s.headFont} used={p.text.head.text.font} onChange={(v) => set({ headFont: v })} />
             <TextStatus block={p.text.head} auto={!s.headLines && !s.headFont} />
           </div>
         ) : (
@@ -248,7 +274,7 @@ export function SizeInspector(p: Props) {
             <div className="text-group">
               <span className="text-group-title">Alt metin</span>
               <LineChoice label="Satır" value={s.subLines} onChange={(v) => set({ subLines: v })} />
-              <FontSizeField label="Yazı boyutu" value={s.subFont} used={p.text.sub.text.font} presets={SUB_PRESETS} onChange={(v) => set({ subFont: v })} />
+              <FontSizeField label="Yazı boyutu" value={s.subFont} used={p.text.sub.text.font} onChange={(v) => set({ subFont: v })} />
               <TextStatus block={p.text.sub} auto={!s.subLines && !s.subFont} />
             </div>
           ) : (
@@ -292,7 +318,9 @@ export function SizeInspector(p: Props) {
       )}
 
       <section className="inspector-section">
-        <h3 className="section-title">Laptoplar</h3>
+        <h3 className="section-title">Ürünler</h3>
+        <NumberField label="Yatay konum" value={s.productX} min={-size.width} max={size.width} onChange={(v) => set({ productX: v })} hint="Ürünleri etiket ve özellikleriyle birlikte eksi sola, artı sağa kaydırır." />
+        <NumberField label="Dikey konum" value={s.productY} min={-size.height} max={size.height} onChange={(v) => set({ productY: v })} hint="Eksi yukarı, artı aşağı kaydırır." />
         {n > 1 && (
           <NumberField
             label="Aralık"
@@ -300,33 +328,33 @@ export function SizeInspector(p: Props) {
             min={-60}
             max={60}
             onChange={(v) => set({ gap: v })}
-            hint={row ? 'Sadece boşluğu değiştirir; eksi değer laptopları üst üste bindirir.' : 'Alt alta dizilen laptoplar arasındaki boşluk.'}
+            hint={row ? 'Sadece boşluğu değiştirir; eksi değer ürünleri üst üste bindirir.' : 'Alt alta dizilen ürünler arasındaki boşluk.'}
           />
         )}
         {n === 3 && (
           <>
-            <NumberField label="Yan laptoplar (1 ve 3) boyutu" unit="%" value={s.sideSize} min={50} max={160} onChange={(v) => set({ sideSize: v })} />
-            <NumberField label="Ortadaki laptop boyutu" unit="%" value={s.mainSize} min={50} max={160} onChange={(v) => set({ mainSize: v })} />
+            <NumberField label="Yan ürünler (1 ve 3) boyutu" unit="%" value={s.sideSize} min={50} max={160} onChange={(v) => set({ sideSize: v })} />
+            <NumberField label="Ortadaki ürün boyutu" unit="%" value={s.mainSize} min={50} max={160} onChange={(v) => set({ mainSize: v })} />
             {row && (
               <NumberField
-                label="Yan laptopların dikey konumu"
+                label="Yan ürünlerin dikey konumu"
                 value={s.sideY}
                 min={-40}
                 max={40}
                 onChange={(v) => set({ sideY: v })}
-                hint="1. ve 3. laptopu birlikte yukarı (eksi) ya da aşağı (artı) kaydırır."
+                hint="1. ve 3. ürünü birlikte yukarı (eksi) ya da aşağı (artı) kaydırır."
               />
             )}
           </>
         )}
         {n === 2 && (
           <>
-            <NumberField label="1. laptop boyutu" unit="%" value={s.sideSize} min={50} max={160} onChange={(v) => set({ sideSize: v })} />
-            <NumberField label="2. laptop boyutu" unit="%" value={s.mainSize} min={50} max={160} onChange={(v) => set({ mainSize: v })} />
+            <NumberField label="1. ürün boyutu" unit="%" value={s.sideSize} min={50} max={160} onChange={(v) => set({ sideSize: v })} />
+            <NumberField label="2. ürün boyutu" unit="%" value={s.mainSize} min={50} max={160} onChange={(v) => set({ mainSize: v })} />
           </>
         )}
         {n === 1 && (
-          <NumberField label="Laptop boyutu" unit="%" value={s.mainSize} min={50} max={160} onChange={(v) => set({ mainSize: v })} />
+          <NumberField label="Ürün boyutu" unit="%" value={s.mainSize} min={50} max={160} onChange={(v) => set({ mainSize: v })} />
         )}
       </section>
 
@@ -344,6 +372,27 @@ export function SizeInspector(p: Props) {
           />
         )}
         <Toggle label="Özellikler" checked={s.showFeatures} onChange={(v) => set({ showFeatures: v })} />
+      </section>
+
+      <section className="inspector-section">
+        <h3 className="section-title">Rozetler</h3>
+        {p.hasPromos && (
+          <Toggle label="Kampanya rozetleri" checked={s.showPromos} onChange={(v) => set({ showPromos: v })} />
+        )}
+        {p.hasSticker ? (
+          <>
+            <Toggle label="Ek rozet" checked={s.showSticker} onChange={(v) => set({ showSticker: v })} />
+            {s.showSticker && (
+              <>
+                <NumberField label="Boyut" unit="%" value={s.stickerSize} min={30} max={400} onChange={(v) => set({ stickerSize: v })} hint="%100 otomatik bulunan boyut; merkezinden büyür." />
+                <NumberField label="Yatay konum" value={s.stickerX} min={-size.width} max={size.width} onChange={(v) => set({ stickerX: v })} hint="Otomatik konumdan eksi sola, artı sağa kaydırır." />
+                <NumberField label="Dikey konum" value={s.stickerY} min={-size.height} max={size.height} onChange={(v) => set({ stickerY: v })} hint="Eksi yukarı, artı aşağı kaydırır." />
+              </>
+            )}
+          </>
+        ) : (
+          <p className="field-hint">Soldaki Görünüm bölümünden ek rozet yükleyince bu boyutta gösterip gizleyebilir, boyutunu ve konumunu ayarlayabilirsin.</p>
+        )}
       </section>
 
       <section className="inspector-section">

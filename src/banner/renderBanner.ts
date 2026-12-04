@@ -1,11 +1,12 @@
 import type { BannerSize, Campaign, Rect } from '../types'
-import { DISCOUNT_PCT_SCALE, MODEL_SCALE, OLD_PRICE_SCALE, backgroundRect, effectiveSize, layoutProducts, partnerPlacement, settingsFor, stackPlan } from './layout'
+import { DISCOUNT_PCT_SCALE, MODEL_SCALE, OLD_PRICE_SCALE, backgroundRect, effectiveSize, layoutProducts, partnerPlacement, settingsFor, sizeCampaign, stackPlan, tagRect, visibleRect, type ProductSlot } from './layout'
+import { promoAvoiding, stickerRect } from './sticker'
 import { activePartners, splitPartnerRow, windowsIsWhite } from './partners'
 import { discountPercent } from './pricing'
 import { activePromos, splitPromoGroup } from './promos'
 import { getLogo, svgAspect } from './logos'
 import { KEYFRAMES, TIMING, enter } from './timeline'
-import { BANNER_FONT, HEAD_LH, SUB_LH, fitFont, layoutText, upper } from './text'
+import { BANNER_FONT, HEAD_LH, SUB_LH, fitFont, layoutText, textW, upper, type TextBlock } from './text'
 
 export { BANNER_FONT, bannerFontLoaded } from './text'
 
@@ -17,7 +18,7 @@ export { BANNER_FONT, bannerFontLoaded } from './text'
  *  - export'ta ZIP içindeki dosya adı ("p0.png" gibi).
  */
 /** promo0, promo1, ... → açık rozetler; partner0, partner1, ... → açık partner logoları (sabit sırayla) */
-export type AssetKey = 'bg' | `promo${number}` | `partner${number}` | LogoPart | `p${number}`
+export type AssetKey = 'bg' | 'sticker' | `promo${number}` | `partner${number}` | LogoPart | `p${number}`
 export type LogoPart = 'logo' | 'logoIcon' | 'logoWord'
 
 const FONT_STACK = `'${BANNER_FONT.family}','Arial Narrow',Arial,sans-serif`
@@ -32,10 +33,13 @@ export interface RenderOptions {
   bakedBackground?: boolean
 }
 
-export function renderBanner(c: Campaign, baseSize: BannerSize, resolve: Resolve, opts: RenderOptions = {}): string {
+export function renderBanner(campaign: Campaign, baseSize: BannerSize, resolve: Resolve, opts: RenderOptions = {}): string {
+  const c = sizeCampaign(campaign, baseSize)
   const size = effectiveSize(c, baseSize)
   const s = settingsFor(c, size)
   const products = c.products.slice(0, 3)
+  // ek rozet ve ona yer açan kampanya rozetleri
+  const extras = badgeLayout(campaign, baseSize)
   const slots = layoutProducts(size, c, s)
   const P = size.products
   const col = c.colors
@@ -109,11 +113,12 @@ export function renderBanner(c: Campaign, baseSize: BannerSize, resolve: Resolve
     )
   })
 
-  // Kampanya rozeti (tek ürünlü yerleşimde)
+  // Kampanya rozeti (tek ürünlü yerleşimde); ek rozet üstüne getirildiyse yer açar
   const promos = activePromos(c.promoIds)
   slots.forEach((sl) => {
-    if (!sl.promo || !promos.length) return
-    splitPromoGroup(sl.promo, promos).forEach(({ rect }, i) => {
+    const group = sl.promo && (extras.promo ?? sl.promo)
+    if (!group || !promos.length) return
+    splitPromoGroup(group, promos).forEach(({ rect }, i) => {
       const src = resolve(`promo${i}`)
       if (!src) return
       body.push(`<img class="el promo" src="${src}" alt="" style="${box(rect)}z-index:25;${enter('pop', TIMING.tag + 0.25 + i * 0.1)}">`)
@@ -160,10 +165,15 @@ export function renderBanner(c: Campaign, baseSize: BannerSize, resolve: Resolve
     )
   })
 
+  // Ek rozet (yüklenen sticker): laptopun üstünde, etiket ve rozetlere binmeyen yerde
+  const stickerSrc = resolve('sticker')
+  const sticker = stickerSrc ? extras.sticker : null
+  if (stickerSrc && sticker) {
+    body.push(`<img class="el sticker" src="${stickerSrc}" alt="" style="${box(sticker)}z-index:50;${enter('pop', TIMING.tag + 0.4)}">`)
+  }
+
   // Buton
-  // cta-row modunda (PMAX) partner logoları varken buton sol alta kayar
-  const ctaBase = size.cta && partners?.ctaX !== undefined ? { ...size.cta, x: partners.ctaX } : size.cta
-  const cb = ctaBase && plan ? { ...ctaBase, y: plan.ctaY } : ctaBase
+  const cb = ctaRect(size, partners, plan)
   const cta = upper(c.ctaText.trim())
   if (cb && cta) {
     const border = Math.max(1, Math.round(cb.h / 22))
@@ -191,7 +201,7 @@ a#ad{position:absolute;inset:0;display:block;overflow:hidden;color:inherit;text-
 .bg{position:absolute;inset:0;background:radial-gradient(ellipse ${glowW}% ${glowH}% at ${gx}% ${gy}%,${col.bg2},transparent 72%),${col.bg};background-size:cover;background-position:center}
 .el{position:absolute}
 .bgimg{max-width:none}
-.promo{object-fit:contain}
+.promo,.sticker{object-fit:contain}
 .partner{object-fit:contain}
 .pw{filter:brightness(0) invert(1)}
 .logo{object-fit:contain}
@@ -291,8 +301,73 @@ function escJs(s: string): string {
   return s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/</g, '\\x3c')
 }
 
+/** Butonun kutusu: cta-row modunda (PMAX) partner logoları varken buton sol alta kayar; yayılan planda dikey konum plandan */
+function ctaRect(size: BannerSize, partners: ReturnType<typeof partnerPlacement>, plan: ReturnType<typeof stackPlan>): BannerSize['cta'] {
+  const ctaBase = size.cta && partners?.ctaX !== undefined ? { ...size.cta, x: partners.ctaX } : size.cta
+  return ctaBase && plan ? { ...ctaBase, y: plan.ctaY } : ctaBase
+}
+
+/** Metin bloğunda yazının gerçekten kapladığı kutu (kutu içinde hizalı ve dikey ortalı) */
+function inkRect(t: TextBlock, weight: number): Rect {
+  const w = Math.max(...t.text.lines.map((l) => textW(l, weight))) * t.text.font
+  const h = t.text.height
+  return { x: t.align === 'left' ? t.x : t.x + (t.w - w) / 2, y: t.y + (t.h - h) / 2, w, h }
+}
+
+/**
+ * Ek rozetin bu boyuttaki kutusu; rozet yoksa ya da bu boyutta gizliyse null.
+ * Fiyat etiketleri, kampanya rozetleri, metin, logo, buton ve partner logoları engel sayılır.
+ */
+export function stickerBox(campaign: Campaign, baseSize: BannerSize): Rect | null {
+  return badgeLayout(campaign, baseSize).sticker
+}
+
+/**
+ * Ek rozetin ve kampanya rozetleri grubunun son kutuları. Ek rozet otomatik yerleşirken
+ * rozetlere binmez. Kampanya rozetleri, üstlerine gelen ek rozete ya da büyütülen / kaydırılan
+ * ürünlere yer açar (`promoAvoiding`). promo null → rozet grubu yerleşimdeki yerinde.
+ */
+export function badgeLayout(campaign: Campaign, baseSize: BannerSize): { sticker: Rect | null; promo: Rect | null } {
+  const c = sizeCampaign(campaign, baseSize)
+  const size = effectiveSize(c, baseSize)
+  const s = settingsFor(c, size)
+  // ürünler görselin gerçekten görünen alanıyla engel sayılır (kasa gibi dar görsellerde kutunun yanı boş)
+  const visible = (list: ProductSlot[]) => list.map((sl) => ({ ...sl, img: visibleRect(sl.img, c.products[sl.index]?.imageAspect) }))
+  const slots = layoutProducts(size, c, s)
+  const promo = slots.find((sl) => sl.promo)?.promo ?? null
+  const showSticker = !!campaign.sticker && s.showSticker
+  if (!slots.length || (!promo && !showSticker)) return { sticker: null, promo: null }
+  const plan = stackPlan(c, size, s)
+  const partners = partnerPlacement(c, size, plan)
+  const text = layoutText(c, size, s, plan ? plan.textY - size.headline.y : 0)
+  const others: Rect[] = [
+    ...logoParts(c, size, plan && size.logo ? plan.logoY - size.logo.y : 0, partners?.logo ?? undefined).map((p) => p.rect),
+    partners?.box ?? null,
+    text.head ? inkRect(text.head, BANNER_FONT.weight) : null,
+    text.sub ? inkRect(text.sub, BANNER_FONT.mediumWeight) : null,
+    upper(c.ctaText.trim()) ? ctaRect(size, partners, plan) : null,
+  ].filter((r): r is Rect => !!r)
+  const tags = (list: typeof slots) => list.map((sl) => tagRect(c, size, sl)).filter((r): r is Rect => !!r)
+
+  let sticker: Rect | null = null
+  if (showSticker) {
+    // ek rozetin otomatik yeri ürünlerin kaydırılmamış konumundan bulunur: ürün konumu
+    // değiştirilince rozet yerinde kalır (ürün rozetten uzaklaştırılabilir)
+    const home = layoutProducts(size, c, { ...s, productX: 0, productY: 0 })
+    const fixed = [...tags(home), ...others]
+    // tek ürünlü dikey yerleşimde ek rozet plandaki yerinde (boyutu planda; kayma burada)
+    sticker = plan?.sticker
+      ? { ...plan.sticker, x: plan.sticker.x + s.stickerX, y: plan.sticker.y + s.stickerY }
+      : stickerRect(size.width, size.height, visible(home), promo ? [...fixed, promo] : fixed, campaign.stickerAspect ?? 1, s)
+  }
+  // rozetler ek rozete ve ürünlere yer açar; etiketler, metin, logo, buton engel
+  const promoAt = promo && promoAvoiding(promo, sticker, visible(slots).map((sl) => sl.img), [...tags(slots), ...others], size.width, size.height)
+  return { sticker, promo: promoAt }
+}
+
 /** Bir boyutta her ürün görselinin ekranda kapladığı en büyük alan (export'ta yeniden boyutlandırma için) */
-export function maxImageBox(c: Campaign, baseSize: BannerSize): { w: number; h: number } {
+export function maxImageBox(campaign: Campaign, baseSize: BannerSize): { w: number; h: number } {
+  const c = sizeCampaign(campaign, baseSize)
   const size = effectiveSize(c, baseSize)
   const slots = layoutProducts(size, c, settingsFor(c, size))
   const w = Math.max(1, ...slots.map((s) => s.img.w))
